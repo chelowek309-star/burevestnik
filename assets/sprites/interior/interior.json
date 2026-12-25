@@ -1,0 +1,92 @@
+{
+ "nightstand": {
+  "size": [
+   46,
+   56
+  ],
+  "scale": 0.25
+ },
+ "bed": {
+  "size": [
+   96,
+   78
+  ],
+  "scale": 0.25
+ },
+ "wardrobe": {
+  "size": [
+   62,
+   104
+  ],
+  "scale": 0.25
+ },
+ "table": {
+  "size": [
+   80,
+   72
+  ],
+  "scale": 0.25
+ },
+ "cabinet": {
+  "size": [
+   70,
+   100
+  ],
+  "scale": 0.25
+ },
+ "shelf": {
+  "size": [
+   58,
+   86
+  ],
+  "scale": 0.25
+ },
+ "window2": {
+  "size": [
+   139,
+   96
+  ],
+  "scale": 0.25
+ },
+ "lamp": {
+  "size": [
+   66,
+   76
+  ],
+  "scale": 0.25
+ },
+ "bunk": {
+  "size": [
+   114,
+   118
+  ],
+  "scale": 0.25
+ },
+ "piano": {
+  "size": [
+   64,
+   86
+  ],
+  "scale": 0.25
+ },
+ "sofa": {
+  "size": [
+   69,
+   64
+  ],
+  "scale": 0.25
+ },
+ "samovar": {
+  "size": [
+   43,
+   58
+  ],
+  "scale": 0.25
+ },
+ "tilefloor": {
+  "size": [
+   128,
+   128
+  ]
+ }
+}

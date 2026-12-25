@@ -1,0 +1,188 @@
+extends Node
+## Every sound of the camp: wind over the field, the campfire, the river,
+## crickets after lights out, boots on grass, earth and planks, the loudspeaker
+## and the quiet talk of a portrait. The samples are synthesised by
+## tools/sound.py, so the project carries no recordings.
+##
+## Usage from camp.gd: `begin(fires, river, horns)` once, `mood(dark)` every
+## frame, `step(kind, at, loud, pitch)` when a boot lands.
+
+const DIR := "res://assets/sound/"
+const POOL := 10                 # voices for footsteps and creaks
+const STEP_KINDS := ["grass", "dirt", "wood"]
+
+# Levels, in decibels, and all of them quiet: the camp should be heard, not
+# shout. Two passes down from the first take — around eighteen decibels in
+# all — so the sounds sit under the music of the scene instead of on top of it.
+# If it is still too loud, take another 6 off each number below.
+const VOL_WIND := -31.0          # wind over the field, daytime
+const VOL_WIND_DARK := -25.0     # the same wind at night, when nothing else plays
+const VOL_NIGHT := -58.0         # crickets and frogs, before dark
+const VOL_NIGHT_FULL := -38.0    # ...and after lights out
+const VOL_FIRE := -28.0
+const VOL_WATER := -27.0
+const VOL_HORN := -23.0          # the loudspeaker is still the loudest thing here
+const VOL_STEP := -23.0
+const VOL_CREAK := -32.0
+const VOL_VOICE := -31.0
+
+var _steps := {}                 # kind -> [AudioStreamWAV]
+var _voices := {}                # figure id -> AudioStreamWAV
+var _wind: AudioStreamPlayer
+var _night: AudioStreamPlayer
+var _fire: Array[AudioStreamPlayer2D] = []
+var _water: Array[AudioStreamPlayer2D] = []
+var _horn: Array[AudioStreamPlayer2D] = []
+var _pool: Array[AudioStreamPlayer2D] = []
+var _next := 0
+var _wind_wanted := 0.0
+var _night_wanted := 0.0
+var _creak_in := 14.0
+var _night_level := 0.0
+var _creak_at := Vector2.ZERO
+var _started := false
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	for kind: String in STEP_KINDS:
+		_steps[kind] = []
+		for i in range(1, 5):
+			var path := "%sstep_%s_%d.wav" % [DIR, kind, i]
+			if ResourceLoader.exists(path):
+				_steps[kind].append(load(path) as AudioStreamWAV)
+	for id: String in ["valerka", "igor", "veronika", "lyovka", "nastya", "nosatov", "serp", "other"]:
+		var path := "%svoice_%s.wav" % [DIR, id]
+		if ResourceLoader.exists(path):
+			_voices[id] = load(path) as AudioStreamWAV
+	_wind = _looper("wind", VOL_WIND)
+	_night = _looper("night", VOL_NIGHT)
+	for i in POOL:
+		var p := AudioStreamPlayer2D.new()
+		p.bus = "Master"
+		p.max_distance = 900.0
+		p.attenuation = 1.4
+		add_child(p)
+		_pool.append(p)
+
+
+func _looper(name: String, volume: float) -> AudioStreamPlayer:
+	var player := AudioStreamPlayer.new()
+	var path := DIR + name + ".wav"
+	if ResourceLoader.exists(path):
+		var stream := load(path) as AudioStreamWAV
+		stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		stream.loop_begin = 0
+		stream.loop_end = int(stream.get_length() * stream.mix_rate)
+		player.stream = stream
+	player.volume_db = volume
+	player.autoplay = false
+	add_child(player)
+	return player
+
+
+func _placed(name: String, at: Vector2, volume: float, distance := 700.0) -> AudioStreamPlayer2D:
+	var p := AudioStreamPlayer2D.new()
+	var path := DIR + name + ".wav"
+	if ResourceLoader.exists(path):
+		var stream := load(path) as AudioStreamWAV
+		if name in ["fire", "water"]:
+			stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+			stream.loop_begin = 0
+			stream.loop_end = int(stream.get_length() * stream.mix_rate)
+		p.stream = stream
+	p.position = at
+	p.volume_db = volume
+	p.max_distance = distance
+	p.attenuation = 1.2
+	add_child(p)
+	return p
+
+
+## Lays the fixed sources of the camp out: fires, the river, the loudspeakers.
+func begin(fires: Array, river: Array, horns: Array) -> void:
+	if _started:
+		return
+	_started = true
+	for at: Vector2 in fires:
+		_fire.append(_placed("fire", at, VOL_FIRE, 620.0))
+		_fire[-1].play()
+	var step := maxi(1, river.size() / 3)
+	for i in range(0, river.size(), step):
+		_water.append(_placed("water", river[i], VOL_WATER, 700.0))
+		_water[-1].play()
+	for at: Vector2 in horns:
+		var p := _placed("horn", at, VOL_HORN, 2400.0)
+		p.autoplay = false
+		_horn.append(p)
+	_wind.play()
+	_night.play()
+	if OS.is_debug_build():
+		print("sound: steps ", _steps.size(), " kinds, voices ", _voices.size(),
+				", fires ", _fire.size(), ", water ", _water.size(), ", horns ", _horn.size(),
+				", wind ", _wind.stream != null, " night ", _night.stream != null)
+	_night.volume_db = VOL_NIGHT
+
+
+## Called every frame: darkness 0..1 decides the volume of the night voices.
+func mood(dark: float, walking: bool) -> void:
+	var night := clampf((dark - 0.25) / 0.55, 0.0, 1.0)
+	_night_wanted = lerpf(VOL_NIGHT, VOL_NIGHT_FULL, night)
+	_wind_wanted = lerpf(VOL_WIND, VOL_WIND_DARK, clampf(dark * 0.8 + (0.2 if walking else 0.0), 0.0, 1.0))
+	if _wind and _wind.playing:
+		_wind.volume_db = lerpf(_wind.volume_db, _wind_wanted, 0.02)
+	if _night and _night.playing:
+		_night.volume_db = lerpf(_night.volume_db, _night_wanted, 0.01)
+	_night_level = night
+
+
+## A boot: `kind` is grass, dirt or wood, `at` the place on the ground.
+func step(kind: String, at: Vector2, loud := 0.0, pitch := 1.0) -> void:
+	var bank: Array = _steps.get(kind, _steps.get("grass", []))
+	if bank.is_empty():
+		return
+	var p := _pool[_next]
+	_next = (_next + 1) % _pool.size()
+	p.stream = bank[randi() % bank.size()]
+	p.position = at
+	p.pitch_scale = clampf(pitch * randf_range(0.92, 1.09), 0.6, 1.6)
+	p.volume_db = VOL_STEP + loud
+	p.play()
+
+
+## The loudspeaker: a tinny horn heard across the camp.
+func horn() -> void:
+	for p: AudioStreamPlayer2D in _horn:
+		p.pitch_scale = randf_range(0.97, 1.03)
+		p.play()
+		return
+
+
+## A branch or a door hinge somewhere at night.
+func creak(at: Vector2) -> void:
+	var p := _pool[_next]
+	_next = (_next + 1) % _pool.size()
+	var path := DIR + "creak.wav"
+	if not ResourceLoader.exists(path):
+		return
+	p.stream = load(path)
+	p.position = at
+	p.pitch_scale = randf_range(0.8, 1.15)
+	p.volume_db = VOL_CREAK
+	p.play()
+
+
+## The small syllable a portrait makes while it talks.
+func voice(id: String) -> void:
+	var stream: AudioStreamWAV = _voices.get(id, _voices.get("other", null))
+	if stream == null:
+		return
+	var p := _pool[_next]
+	_next = (_next + 1) % _pool.size()
+	p.stream = stream
+	p.position = Vector2.ZERO
+	p.pitch_scale = randf_range(0.94, 1.07)
+	p.volume_db = VOL_VOICE
+	if p is AudioStreamPlayer2D:
+		p.max_distance = 4000.0
+	p.play()
