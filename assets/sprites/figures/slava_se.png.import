@@ -2,7 +2,7 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://eeorp3tjyk61"
+uid="uid://citg1fp8jslxl"
 path="res://.godot/imported/slava_se.png-beb6c8d9b9537c60acb42b2961120208.ctex"
 metadata={
 "vram_texture": false
@@ -18,7 +18,7 @@ dest_files=["res://.godot/imported/slava_se.png-beb6c8d9b9537c60acb42b2961120208
 compress/mode=1
 compress/high_quality=false
 compress/high_quality_mode=0
-compress/lossy_quality=0.92
+compress/lossy_quality=0.85
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

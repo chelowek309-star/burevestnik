@@ -2,7 +2,7 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ib5l0wuco2rk"
+uid="uid://bycxcy7xgs6et"
 path="res://.godot/imported/stepan_e.png-d7f44740f6c788eb2b3931576c8b4ce4.ctex"
 metadata={
 "vram_texture": false
@@ -18,7 +18,7 @@ dest_files=["res://.godot/imported/stepan_e.png-d7f44740f6c788eb2b3931576c8b4ce4
 compress/mode=1
 compress/high_quality=false
 compress/high_quality_mode=0
-compress/lossy_quality=0.92
+compress/lossy_quality=0.85
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

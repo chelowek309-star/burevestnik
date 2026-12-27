@@ -2,7 +2,7 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cqvxup7wyqiku"
+uid="uid://bwid131kmctlp"
 path="res://.godot/imported/vitya_e.png-0cd4604bd543c6552a03231515f68a69.ctex"
 metadata={
 "vram_texture": false
@@ -18,7 +18,7 @@ dest_files=["res://.godot/imported/vitya_e.png-0cd4604bd543c6552a03231515f68a69.
 compress/mode=1
 compress/high_quality=false
 compress/high_quality_mode=0
-compress/lossy_quality=0.92
+compress/lossy_quality=0.85
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

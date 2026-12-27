@@ -2,7 +2,7 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://kc48isigqtuk"
+uid="uid://8p124vgsdhjj"
 path="res://.godot/imported/nosatov_ne.png-7f11fa39b7a10a9292ac1a83e7049253.ctex"
 metadata={
 "vram_texture": false
@@ -18,7 +18,7 @@ dest_files=["res://.godot/imported/nosatov_ne.png-7f11fa39b7a10a9292ac1a83e70492
 compress/mode=1
 compress/high_quality=false
 compress/high_quality_mode=0
-compress/lossy_quality=0.92
+compress/lossy_quality=0.85
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

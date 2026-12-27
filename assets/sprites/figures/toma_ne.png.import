@@ -2,7 +2,7 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dm51gx5c6b86l"
+uid="uid://vnbka1yfee11"
 path="res://.godot/imported/toma_ne.png-6d77c614755ac1de3f82ee6176fe540b.ctex"
 metadata={
 "vram_texture": false
@@ -18,7 +18,7 @@ dest_files=["res://.godot/imported/toma_ne.png-6d77c614755ac1de3f82ee6176fe540b.
 compress/mode=1
 compress/high_quality=false
 compress/high_quality_mode=0
-compress/lossy_quality=0.92
+compress/lossy_quality=0.85
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

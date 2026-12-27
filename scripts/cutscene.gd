@@ -122,8 +122,8 @@ func _process(delta: float) -> void:
 	_time += delta
 	if _shake_time > 0.0:
 		_shake_time -= delta
-		var amp := _shake * maxf(0.0, _shake_time)
-		_root.position = Vector2(sin(_time * 61.0) * amp, cos(_time * 47.0) * amp)
+		var amp := _shake * maxf(0.0, _shake_time) * 0.5
+		_root.position = Vector2(sin(_time * 34.0) * amp, cos(_time * 27.0) * amp)
 		if _shake_time <= 0.0:
 			_root.position = Vector2.ZERO
 	if _card.modulate.a > 0.01 and _card.texture != null:

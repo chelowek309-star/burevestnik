@@ -17,8 +17,10 @@ const MIN_SHARE := 1.0 / 6.0  # the player never gets smaller than this part of 
 const INK := 0.93            # share of a figure's frame that the drawing actually fills
 const TITLE_ZOOM := 1.4
 const CAMERA_LIFT := Vector2(0, -30)
+const CAST := ["igor", "veronika", "lyovka", "nastya", "nosatov", "serp"]   # named on the map
 
 const FlagPole := preload("res://scripts/flag.gd")
+const MapView := preload("res://scripts/map_view.gd")
 const Actor := preload("res://scripts/actor.gd")
 const Grid := preload("res://scripts/grid.gd")
 const Ambience := preload("res://scripts/ambience.gd")
@@ -34,14 +36,23 @@ const Alife := preload("res://scripts/alife.gd")
 const Act1 := preload("res://scripts/act1.gd")
 const Act1Scenes := preload("res://scripts/act1_scenes.gd")
 const Cutscene := preload("res://scripts/cutscene.gd")
+const Selftest := preload("res://scripts/selftest.gd")
+const Menu := preload("res://scripts/menu.gd")
+const Settings := preload("res://scripts/settings.gd")
+const Saves := preload("res://scripts/saves.gd")
+const Weather := preload("res://scripts/weather.gd")
 const Rooms := preload("res://scripts/rooms.gd")
 const CastTalks := preload("res://scripts/cast_talks.gd")
 const CastNight := preload("res://scripts/cast_night.gd")
 const GroundShader := preload("res://shaders/ground.gdshader")
+const RainShader := preload("res://shaders/rain.gdshader")
 const SwayShader := preload("res://shaders/sway.gdshader")
 const FogShader := preload("res://shaders/fog.gdshader")
 
 const SEARCH_RANGE := 1.7    # tiles
+## How close Valerka has to stand to the very piece he searches: he must be at
+## it, not a couple of steps away in the middle of the floor.
+const SPOT_REACH := 0.62     # tiles from the furniture itself
 const BED := Vector2(-914, 899)      # the door of Valerka's dorm, world pixels
 const GROUND_ISO := 0.58     # how flat a circle on the ground looks
 ## Where people go after lights out: world x, y, seconds to stay there. A route
@@ -80,6 +91,9 @@ const TALKS := {
 		["igor", "Игорь", "Старый дом. Гнилые полы. Больше тебе знать незачем.", "base"]],
 		[["igor", "Игорь", "С площадки пропал мяч. Не видел?", "base"],
 		["valerka", "Валерка", "Не-а. Спросите у старшего отряда.", "base"]],
+		[["igor", "Игорь", "Лагунов. Ты не первый, кто в эту смену ходит и всё записывает.", "base"],
+		["valerka", "Валерка", "И что с теми, кто записывал?", "worry"],
+		["igor", "Игорь", "Один уехал досрочно. Другой... тоже уехал. Иди на обед.", "base"]],
 	],
 	"veronika": [
 		[["veronika", "Вероника", "Валера, ты хоть ешь? Что-то ты бледный.", "base"],
@@ -89,6 +103,9 @@ const TALKS := {
 		["veronika", "Вероника", "Никто не умеет. Все просто стоят у эстрады.", "base"]],
 		[["veronika", "Вероника", "Разболится голова — зайди к Носатову. Он только с виду строгий.", "base"],
 		["valerka", "Валерка", "Ладно.", "base"]],
+		[["veronika", "Вероника", "Не водись с троими из третьей палаты. Они скучные.", "base"],
+		["valerka", "Валерка", "Они не скучные. Они никакие.", "worry"],
+		["veronika", "Вероника", "Вот и я говорю: скучные. Иди, а то компот кончится.", "base"]],
 	],
 	"lyovka": [
 		[["lyovka", "Лёвка", "Я записываю, кто по ночам выходит из корпуса. Не смейся.", "base"],
@@ -99,6 +116,9 @@ const TALKS := {
 		["lyovka", "Лёвка", "Днём. Только днём.", "base"]],
 		[["lyovka", "Лёвка", "Если что — стучи в стенку три раза. Я услышу.", "base"],
 		["valerka", "Валерка", "Договорились.", "smile"]],
+		[["lyovka", "Лёвка", "Я ночью опять не спал. Считал, сколько раз скрипнула дверь.", "base"],
+		["valerka", "Валерка", "И сколько?", "worry"],
+		["lyovka", "Лёвка", "Одиннадцать. А дверей в корпусе четыре.", "base"]],
 	],
 	"nastya": [
 		[["nastya", "Настя", "Лагунов! Ты чего за медпунктом прячешься?", "base"],
@@ -109,6 +129,9 @@ const TALKS := {
 		["nastya", "Настя", "Радио в отбое выключают. Я проверяла.", "base"]],
 		[["nastya", "Настя", "Хочешь белый бант? У меня их шесть. На, завяжи — и тебя никто не узнает.", "base"],
 		["valerka", "Валерка", "Спасибо, я как-нибудь без банта.", "smile"]],
+		[["nastya", "Настя", "У нас есть Таня. Она теперь всегда первая на зарядку.", "base"],
+		["valerka", "Валерка", "И что тут такого?", "base"],
+		["nastya", "Настя", "Она не устаёт. Никогда. Даже когда все падают.", "base"]],
 	],
 	"nosatov": [
 		[["nosatov", "Носатов", "Лагунов? Садись. Язык. Дыши. Не дыши. Свободен.", "base"],
@@ -120,6 +143,9 @@ const TALKS := {
 		[["nosatov", "Носатов", "Если ночью позовут тебя по имени — не отвечай. Спи.", "base"],
 		["valerka", "Валерка", "Почему?", "worry"],
 		["nosatov", "Носатов", "Потому что я так сказал. Всё, у меня обход.", "base"]],
+		[["nosatov", "Носатов", "Видел когда-нибудь, чтобы человек говорил во сне чужим голосом?", "base"],
+		["valerka", "Валерка", "Нет.", "worry"],
+		["nosatov", "Носатов", "И я до этой смены не видел. Иди. И не болей.", "base"]],
 	],
 	"serp": [
 		[["serp", "Серп", "Стой, пионер. Кто таков? ... Лагунов? Ну стой, стой.", "base"],
@@ -131,6 +157,9 @@ const TALKS := {
 		[["serp", "Серп", "Медаль не любит, когда её трогают. Отойди... Хотя тебе можно посмотреть.", "base"],
 		["valerka", "Валерка", "За что она?", "base"],
 		["serp", "Серп", "За то, что вернулся. Больше ни за что.", "base"]],
+		[["serp", "Серп", "Я эту речку переплывал под обстрелом. А теперь боюсь.", "base"],
+		["valerka", "Валерка", "Чего?", "worry"],
+		["serp", "Серп", "Того, что там теперь. Иди, парень, у меня обход.", "base"]],
 	],
 }
 const HIDDEN_PLACE := "Заброшенный дом"
@@ -191,6 +220,27 @@ var _rects: Array[Rect2] = []
 var _buckets := {}
 var _images := {}
 var _faded := {}
+var _warm_views: Array = []      # atlases still to be fetched, one per frame
+var _wander := 0.0               # dev: seconds left of a random walk about the camp
+var _scenes_off := false         # dev: no cutscenes, for walking the camp about
+var settings: RefCounted         # user://settings.json — how it looks and sounds
+var _saves: RefCounted           # the shifts kept on disk
+var _map_sheet := {}          # MapView.prepare(): roofs, woods, river, ground
+var _menu: CanvasLayer           # main menu, pause, saves, settings
+var _shot_image: Image = null    # the last look at the camp, for the cards
+var _shot_in := 6.0
+var _menu_was := false
+var _auto_writes := 0
+var _weather: RefCounted            # дождь и гроза второго дня
+var _ground_mat: ShaderMaterial     # чтобы дождю было чем блестеть
+var _rain_mat: ShaderMaterial
+var _rain_rect: ColorRect
+var _flash: ColorRect
+var _boot_prof := false
+var _boot_acc: Array = []
+var _boot_t0 := 0
+var _people_sig := -1.0e20     # where everybody stood in the previous frame
+var _people_sorted := false
 
 var _player: Node2D
 var _player_fast := false
@@ -204,7 +254,6 @@ var _marker := Node2D.new()
 var _marker_life := 0.0
 var _area := ""
 var _visited := {}
-var _map_view: SubViewport
 
 var _day: RefCounted          # clock and routine
 var _story: RefCounted        # investigation and saving
@@ -223,6 +272,7 @@ var _camp_limits := Rect2()   # where the camera may go outside
 var _door_spots: Array = []   # doors into the buildings
 var _door_back := Vector2.ZERO
 var _cinema := 0.0            # how far the camera has pushed in for a talk
+var _tense_smooth := 0.0      # nervousness of the line, eased so it never jitters
 var _tint := CanvasModulate.new()
 var _vignette := TextureRect.new()
 var _fog := Polygon2D.new()
@@ -248,6 +298,7 @@ var _sway_smooth := Vector2.ZERO          # the slow sway of the camera while wa
 var _puff: Texture2D
 var _aim := 0.0
 var _spots := {}              # clue id -> tile
+var _spot_at := {}            # clue id -> where the thing itself stands, world pixels
 var _bed := Vector2.ZERO
 var _night := false
 var _mode := ROUNDS
@@ -269,10 +320,18 @@ func untile(p: Vector2) -> Vector2:
 	return Vector2(p.x / TILE.x + p.y / TILE.y, p.y / TILE.y - p.x / TILE.x)
 
 
+func _boot_mark(name: String) -> void:
+	if _boot_prof:
+		var now := Time.get_ticks_usec()
+		_boot_acc.append([name, now - _boot_t0])
+		_boot_t0 = now
+
+
 func _ready() -> void:
 	world_meta = _load_json("res://assets/sprites/world/world.json")
 	figure_meta = _load_json("res://assets/sprites/figures/figures.json")
 	layout = _load_json("res://data/layout.json")
+	_map_sheet = MapView.prepare(layout)      # the drawn plan of the camp, built once
 	grid = Grid.new(layout["walk"])
 	if OS.get_cmdline_user_args().has("--walkdebug"):   # dev: paint the hitboxes over the camp
 		_walk_debug = preload("res://scripts/walk_debug.gd").new()
@@ -289,19 +348,40 @@ func _ready() -> void:
 	_act1 = Act1.new()
 	_alife = Alife.new()
 	_rooms = Rooms.new()
+	_weather = Weather.new()
+	settings = Settings.new()
+	settings.load_file()
+	_saves = Saves.new()
+	_saves.migrate_legacy()          # a shift saved by 0.0.8 must not be lost
 
+	_boot_prof = OS.get_cmdline_user_args().has("--bootprof")
+	_boot_t0 = Time.get_ticks_usec()
 	_make_wear()
+	_boot_mark("_make_wear")
 	_add_ground()
+	_boot_mark("_add_ground")
 	_add_decals()
+	_boot_mark("_add_decals")
 	_add_tufts()
+	_boot_mark("_add_tufts")
 	add_child(_scenery)
+	_boot_mark("_scenery")
 	_add_objects()
+	_boot_mark("_add_objects")
 	_add_people()
+	_boot_mark("_add_people")
 	_add_ambience()
+	_boot_mark("_add_ambience")
 	_add_atmosphere()
+	_boot_mark("_add_atmosphere")
+	_add_weather()
+	_boot_mark("_add_weather")
 	_add_torches()
+	_boot_mark("_add_torches")
 	_add_dust()
+	_boot_mark("_add_dust")
 	_add_occluders()
+	_boot_mark("_add_occluders")
 	_place_spots()
 
 	_sound = Sound.new()
@@ -328,6 +408,16 @@ func _ready() -> void:
 	_cut = Cutscene.new()
 	add_child(_cut)
 	_cut.finished.connect(_on_scene_done)
+
+	_menu = Menu.new()
+	_menu.host = self
+	add_child(_menu)
+	_menu.play_new.connect(func() -> void: _start(true))
+	_menu.play_continue.connect(func() -> void: _start(false))
+	_menu.quit_game.connect(_quit)
+	_menu.to_main_menu.connect(_to_main_menu)
+	_menu.resumed.connect(func() -> void: _grace = 0.4)
+	apply_settings()
 
 	var bounds: Array = layout["bounds"]
 	_camera = Camera2D.new()
@@ -360,17 +450,24 @@ func _ready() -> void:
 			var sp := c as Sprite2D
 			if sp.material is CanvasItemMaterial and (sp.material as CanvasItemMaterial).blend_mode == CanvasItemMaterial.BLEND_MODE_ADD:
 				sp.visible = false
+	_scenes_off = args.has("--noscenes")
 	if args.has("--perf"):
 		var i := args.find("--perf")
 		_perf_left = float(args[i + 1]) if i + 1 < args.size() and args[i + 1].is_valid_float() else 10.0
 		print("perf: measuring for %.0f s" % _perf_left)
+	if args.has("--selftest"):                 # dev: the whole battery, no window needed
+		_run_selftest()
+		return
 	if args.has("--scene"):                      # dev: play one scene of the act and quit
 		var i := args.find("--scene")
 		var id := String(args[i + 1]) if i + 1 < args.size() else "intro"
+		_cut.finished.connect(func() -> void:
+			print("scene: done %s" % id)
+			get_tree().quit())
 		_play_scene(id)
-		await get_tree().create_timer(40.0).timeout
-		print("scene: done %s" % id)
-		get_tree().quit()
+		await get_tree().create_timer(90.0).timeout     # a scene that hangs must not hang the test
+		print("scene: stuck %s" % id)
+		get_tree().quit(1)
 		return
 	if args.has("--check"):
 		_check_reachability()
@@ -378,14 +475,22 @@ func _ready() -> void:
 		_scripted_shot(args)
 	else:
 		_persist = true
-		_saved_game = Story.has_save()
-		_hud.show_title(_saved_game)
+		_saved_game = _has_shift()
+		_menu.open_main()
 		_camera.zoom = Vector2(TITLE_ZOOM, TITLE_ZOOM)
 		_camera.position = iso(Vector2(14.0, 14.0))
 	_prof_t0 = Time.get_ticks_usec() if _prof else 0
 	_apply_light()
 	_mark("_apply_light")
-	_map_texture()      # photograph the camp now, in the evening light
+	_boot_mark("_place_spots")
+	if _boot_prof:
+		var line := ""
+		var total := 0
+		for pair: Array in _boot_acc:
+			line += "%s %d ms  " % [pair[0], int(pair[1]) / 1000]
+			total += int(pair[1])
+		print("boot          ", line)
+		print("boot total    ", total / 1000, " ms")
 
 
 # --------------------------------------------------------------------- build
@@ -395,6 +500,7 @@ func _add_ground() -> void:
 	var spec: Dictionary = layout["ground"]
 	var paint := ShaderMaterial.new()
 	paint.shader = GroundShader
+	_ground_mat = paint
 	for key: String in ["ctl_a", "ctl_c", "noise"]:
 		paint.set_shader_parameter(key, load("res://assets/world/%s.png" % key))
 	paint.set_shader_parameter("grass_tex", load("res://assets/ground/grass.png"))
@@ -851,6 +957,10 @@ func _add_people() -> void:
 		var night: Array = night_stops.map(func(p: Array) -> Array:
 				var t := untile(Vector2(p[0], p[1]))
 				return [t.x, t.y, p[2]])
+		# the atlases are fetched one per frame after the camp is up: the order
+		# follows how often a view is seen
+		for view: String in ["s", "e", "se", "ne", "n"]:
+			_warm_views.append([actor, view])
 		_npcs.append({"node": actor, "id": data["id"], "route": route, "night": night,
 				"speed": float(data["speed"]), "leg": 0, "wait": float(route[0][2]), "path": [], "hidden": false})
 
@@ -951,6 +1061,61 @@ func _add_atmosphere() -> void:
 
 
 ## A person standing in the lamplight has a shadow of his own.
+## Дождь: слой полос поверх мира и вспышка на гром. Строится один раз, а
+## показывается только тогда, когда погода испортилась.
+func _add_weather() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 8
+	add_child(layer)
+	_rain_mat = ShaderMaterial.new()
+	_rain_mat.shader = RainShader
+	_rain_rect = ColorRect.new()
+	_rain_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_rain_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_rain_rect.material = _rain_mat
+	_rain_rect.color = Color(1, 1, 1, 0)
+	layer.add_child(_rain_rect)
+	_flash = ColorRect.new()
+	_flash.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_flash.color = Color(0.92, 0.94, 1.0, 0.0)
+	layer.add_child(_flash)
+
+
+## Один шаг сцены может попросить звук — гроза приходит по сценарию.
+func cutscene_step(step: Dictionary) -> void:
+	if step.has("sound"):
+		match String(step["sound"]):
+			"thunder":
+				_sound.thunder()
+				if _flash != null:
+					_flash.color.a = 0.5
+
+
+func _update_weather(delta: float) -> void:
+	if _weather == null:
+		return
+	_weather.call("update", delta, _day.day, _day.minutes, _night)
+	var wet: float = _weather.wet
+	var storm: float = _weather.storm
+	if _rain_mat != null:
+		_rain_mat.set_shader_parameter("wet", wet)
+		_rain_mat.set_shader_parameter("storm", storm)
+	if _rain_rect != null:
+		_rain_rect.visible = wet > 0.02
+	if _flash != null and _flash.color.a > 0.0:
+		_flash.color.a = maxf(0.0, _flash.color.a - delta * 1.7)
+	if _ground_mat != null:
+		_ground_mat.set_shader_parameter("wet", wet)
+		_ground_mat.set_shader_parameter("wet_offset", fmod(_time * 0.02, 100.0))
+	_sound.rain(wet)
+	if _weather.thunder_now:
+		_weather.thunder_now = false
+		_sound.thunder()
+		if _flash != null:
+			_flash.color.a = 0.45
+
+
 func _self_shadow(actor: Node2D) -> void:
 	var poly := OccluderPolygon2D.new()
 	poly.polygon = PackedVector2Array([Vector2(-6, -3), Vector2(5, -3), Vector2(6, 2), Vector2(-5, 2)])
@@ -1107,7 +1272,10 @@ func _place_spots() -> void:
 	var snap := func(world: Vector2) -> Vector2:
 		return grid.center(grid.nearest_free(grid.cell_of(untile(world))))
 	for id: String in Story.CLUES:
-		_spots[id] = snap.call(_vec(Story.CLUES[id]["at"]))
+		# where the thing itself stands: the walk goes to the free tile beside it,
+		# but the label and the click stay on the thing
+		_spot_at[id] = _vec(Story.CLUES[id]["at"])
+		_spots[id] = snap.call(_spot_at[id])
 	_bed = snap.call(BED)
 	_place_doors()
 
@@ -1159,6 +1327,7 @@ func _enter(kind: String, from_tile: Vector2, index := 0) -> void:
 	var step_in := func() -> void:
 		_inside = kind
 		_room = room
+		_people_sorted = false       # the player left the scenery: the order is stale
 		if (room["node"] as Node2D).get_parent() == null:
 			_room_layer.add_child(room["node"])
 		if _player.get_parent() != null:
@@ -1188,6 +1357,7 @@ func _leave_room() -> void:
 	var step_out := func() -> void:
 		_inside = ""
 		_room = {}
+		_people_sorted = false       # he came back in, at the end of the children
 		if _player.get_parent() != null:
 			_player.get_parent().remove_child(_player)
 			_scenery.add_child(_player)
@@ -1208,6 +1378,7 @@ func _leave_room() -> void:
 func _use_spot(spot: Dictionary) -> void:
 	spot["taken"] = true
 	_player.face(iso(spot["at"]) - _player.position + Vector2(0, -1))
+	_goal = {}
 	var label := String(spot["label"])
 	if String(spot["kind"]) == "drawer":
 		if randf() < 0.28:
@@ -1247,7 +1418,8 @@ func _spot_text(kind: String) -> String:
 ## Раз в кадр: не пора ли играть сцену первого акта. Сцены ждут, пока игрок
 ## свободен, — они не выдёргивают его из разговора или из комнаты.
 func _tick_act() -> void:
-	if _act1 == null or _cut == null or _cut.active or _asleep or _hud.title_open():
+	if _scenes_off or _menu_open() or _act1 == null or _cut == null or _cut.active or _asleep \
+			or _hud.title_open():
 		return
 	if _hud.in_dialogue() or _hud.journal_open() or _hud.map_open() or _inside != "":
 		return
@@ -1276,8 +1448,12 @@ func _on_scene_done() -> void:
 		"intro":
 			_story.note(_day.day, _day.clock_text(), "Смена началась. За речку — ни шагу. Так сказали в первый же день.")
 			_hud.banner("Глава первая", "Смена")
+		"canteen":
+			_story.note(_day.day, _day.clock_text(), "В столовой трое «отличников» едят в один такт и не смотрят в окно.")
 		"lineup":
 			_story.note(_day.day, _day.clock_text(), "На линейке трое «отличников» стоят слишком ровно. Все — из одной палаты.")
+		"river":
+			_story.note(_day.day, _day.clock_text(), "Ночью на пристани вёсла стали мокрыми у меня на глазах. Кто-то был рядом.")
 		"fire":
 			_story.note(_day.day, _day.clock_text(), "У костра Игорь запретил ходить за речку и звать кого-то ночью. Он боится воды.")
 		"night1":
@@ -1287,6 +1463,10 @@ func _on_scene_done() -> void:
 			_day.sleep()
 			_reset_npcs()
 			_save()
+		"noon2":
+			_story.note(_day.day, _day.clock_text(), "Носатов сказал: четвёртого из той палаты нет в списке. Был — и нет.")
+		"storm":
+			_story.note(_day.day, _day.clock_text(), "Гроза. Костёр отменили, всех погнали в корпус. Игорь смотрел за речку.")
 		"dawn":
 			_story.flags["lyovka_changed"] = true
 			_story.note(_day.day, _day.clock_text(), "Лёвка вернулся утром. Обувь вычищена, одеяло сложено, улыбка ровная.")
@@ -1300,7 +1480,11 @@ func _on_scene_done() -> void:
 
 func _is_busy() -> bool:
 	return _hud.in_dialogue() or _hud.map_open() or _hud.journal_open() or _hud.title_open() or _asleep \
-			or (_cut != null and _cut.active)
+			or _menu_open() or (_cut != null and _cut.active)
+
+
+func _menu_open() -> bool:
+	return _menu != null and _menu.is_open()
 
 
 ## Shadows are the dear part of 2D lighting: only the few lamps around the
@@ -1354,7 +1538,34 @@ func _process(delta: float) -> void:
 	if _mode != _mode_now():
 		_set_mode(_mode_now())
 	_apply_light()
+	_update_weather(delta)
 	_tick_act()
+
+	if _wander > 0.0:                           # dev: an aimless walk, to shake the camp out
+		_wander -= delta
+		if _path.is_empty() and not _hud.in_dialogue() and _inside == "":
+			for attempt in 30:
+				var cell := Vector2i(randi_range(4, int(grid.size.x) - 5), randi_range(4, int(grid.size.y) - 5))
+				if not grid.is_free_cell(cell):
+					continue
+				var spot: Vector2 = iso(grid.center(cell))
+				if spot.distance_to(_player.position) < 200.0:
+					continue
+				_walk_to(spot, false)
+				break
+
+	if not _warm_views.is_empty():              # one atlas per frame, in the background
+		var job: Array = _warm_views.pop_front()
+		(job[0] as Node2D).call("warm", String(job[1]))
+
+	if _menu_open() != _menu_was:
+		_menu_was = _menu_open()
+		_hud.set_chrome(not _menu_was)
+	if _shot_in > 0.0 and not _menu_open() and not _is_busy() and DisplayServer.get_name() != "headless":
+		_shot_in -= delta
+		if _shot_in <= 0.0:
+			_shot_in = 8.0
+			_grab_frame()            # a picture for the cards of the shifts
 
 	if _marker_life > 0.0:
 		_marker_life -= delta * 1.4
@@ -1433,6 +1644,9 @@ func _process(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	var click := event as InputEventMouseButton
+	if _menu_open():
+		_menu.key(event)          # the menu keeps its own keys, the camp hears none of them
+		return
 	if _hud.title_open():
 		if (key and key.pressed and not key.echo) or (click and click.pressed):
 			_start(key != null and key.physical_keycode == KEY_N)
@@ -1459,8 +1673,14 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_RIGHT:
 				_hud.journal_turn(1)
 			KEY_ESCAPE:
-				_hud.close_map()
-				_hud.close_journal()
+				if _hud.map_open() or _hud.journal_open():
+					_hud.close_map()
+					_hud.close_journal()
+				else:
+					_open_pause()
+			KEY_F5:
+				if _persist and not _is_busy():
+					save_to_slot(Saves.AUTO)
 			KEY_EQUAL, KEY_KP_ADD:
 				_zoom(1.15)
 			KEY_MINUS, KEY_KP_SUBTRACT:
@@ -1503,7 +1723,7 @@ func _min_zoom() -> float:
 
 
 func _follow_camera(delta: float) -> void:
-	var title: bool = _hud.title_open()
+	var title: bool = _hud.title_open() or (_menu_open() and _menu.mode == "main")
 	var talk: bool = _hud.in_dialogue() and not _partner.is_empty()
 	_cinema = lerpf(_cinema, 1.0 if talk else 0.0, 1.0 - exp(-delta * 2.4))
 	var target := _player.position + CAMERA_LIFT
@@ -1516,7 +1736,7 @@ func _follow_camera(delta: float) -> void:
 	_camera.position = _camera.position.lerp(target, k)
 	if not title and _player.is_walking():      # a quiet sway in time with the boots, no shaking
 		var p: float = _player.step_phase() * TAU
-		var amp := 0.75 if _player.running_now else 0.35
+		var amp := 0.45 if _player.running_now else 0.22
 		_sway_smooth = _sway_smooth.lerp(Vector2(sin(p) * amp * 0.6, -absf(sin(p)) * amp), 1.0 - exp(-delta * 6.0))
 		_camera.position += _sway_smooth
 	if _cut != null and _cut.active and _cut.cam_held:      # a scene is driving the camera
@@ -1527,10 +1747,13 @@ func _follow_camera(delta: float) -> void:
 		return
 	var zoom := TITLE_ZOOM if title else maxf(_zoom_level, _min_zoom()) + _cinema * 0.5
 	_camera.zoom = _camera.zoom.lerp(Vector2(zoom, zoom), 1.0 - exp(-delta * 3.5))
-	if _cinema > 0.05:                           # a nervous line shakes the shot a little
+	# A nervous line used to rattle the whole shot: 0.6 × 2.4 px at 6 Hz read as a
+	# earthquake, not as nerves. Now it is a slow breath — under a pixel, mostly.
+	if _cinema > 0.05:
 		var tense: float = _hud.tension() * _cinema
-		if tense > 0.01:
-			_camera.position += Vector2(sin(_time * 37.0), cos(_time * 29.0)) * tense * 2.4
+		_tense_smooth = lerpf(_tense_smooth, tense, 1.0 - exp(-delta * 3.0))
+		if _tense_smooth > 0.01:
+			_camera.position += Vector2(sin(_time * 2.3), cos(_time * 1.7)) * _tense_smooth * 0.55
 
 
 ## Colour of the hour, and every light at its proper strength.
@@ -1641,10 +1864,13 @@ func _update_mist() -> void:
 
 
 func _update_sparkles() -> void:
+	if settings != null and not settings.sparkles:
+		_sparkles.points = PackedVector2Array()
+		return
 	var near := PackedVector2Array()
 	for id: String in _spots:
 		if not id in _story.found and _story.ready_for(id, _night) and _player.tile.distance_to(_spots[id]) < 9.0:
-			near.append(iso(_spots[id]) + Vector2(0, -18))
+			near.append(_spot_at.get(id, iso(_spots[id])) + Vector2(0, -18))
 	_sparkles.points = near
 
 
@@ -1684,6 +1910,17 @@ func _set_mode(mode: int) -> void:
 
 
 ## The points a person walks between just now: [tile x, tile y, wait].
+func _rounds_cached(npc: Dictionary) -> Array:
+	# the hour and the infection decide where a person goes, nothing else, so the
+	# answer only has to be worked out when one of the two changes
+	var key: int = _mode * 2 + (1 if (_alife != null and _alife.is_infected(npc["id"])) else 0)
+	if int(npc.get("rounds_key", -999)) == key and not (npc.get("rounds", []) as Array).is_empty():
+		return npc["rounds"]
+	npc["rounds"] = _rounds(npc)
+	npc["rounds_key"] = key
+	return npc["rounds"]
+
+
 func _rounds(npc: Dictionary) -> Array:
 	var id: String = npc["id"]
 	var changed: bool = _alife != null and _alife.is_infected(id)
@@ -1717,6 +1954,7 @@ func _gathering_spot(id: String) -> Vector2:
 
 ## Puts everyone where the hour wants them (after sleeping or loading).
 func _reset_npcs() -> void:
+	_people_sorted = false
 	_set_mode(_mode_now())
 	for npc in _npcs:
 		var route := _rounds(npc)
@@ -1802,9 +2040,10 @@ func _expel() -> void:
 		DirAccess.remove_absolute(Story.SAVE)
 		_hud.banner("Исключён из лагеря", "Пионерский рейтинг: %d. Смена окончена." % int(_alife.rating))
 		_hud.fade(func() -> void:
-			_saved_game = false,
+			_saves.erase(Saves.AUTO)         # смена окончена: продолжать её нечего
+			_saved_game = _has_shift(),
 		func() -> void:
-			_hud.show_title(false))
+			_menu.open_main())
 
 
 ## The night passes behind a dark screen; Valerka wakes at the dorm door.
@@ -1840,42 +2079,217 @@ func _can_sleep() -> bool:
 
 # -------------------------------------------------------------- new and saved
 
+# ------------------------------------------------------- the shifts on disk
+
+## Is there a shift the player may continue?
+func _has_shift() -> bool:
+	for card: Dictionary in _saves.list():
+		if _saves.usable(int(card["slot"])):
+			return true
+	return false
+
+
+func save_list() -> Array:
+	return _saves.list()
+
+
+func slot_shot(slot: int) -> Texture2D:
+	return _saves.thumbnail(slot)
+
+
+func save_to_slot(slot: int) -> void:
+	if not _persist:
+		return
+	_save_to(slot)
+	_hud.banner("Смена сохранена", "Смена %d" % slot if slot != Saves.AUTO else "Автосохранение")
+
+
+func load_slot(slot: int) -> void:
+	var data: Dictionary = _saves.read(slot)
+	if data.is_empty() or _saves.too_new(data):
+		return
+	_persist = true
+	_apply_save(data)
+	if _menu_open():
+		_menu.close()
+	_hud.banner("Смена продолжается", Saves.describe(data.get("meta", {})))
+
+
+func erase_slot(slot: int) -> void:
+	_saves.erase(slot)
+
+
+func _to_main_menu() -> void:
+	if _persist:
+		_save_to(Saves.AUTO)
+	_menu.open_main(true)
+
+
+func _quit() -> void:
+	if _persist:
+		_save_to(Saves.AUTO)
+	get_tree().quit()
+
+
+func _open_pause() -> void:
+	if _cut != null and _cut.active:      # a scene is playing: it is not pauseable
+		return
+	_menu.open_pause(_persist)
+
+
+## Everything the interface asks of the picture and the sound.
+func apply_settings() -> void:
+	if settings == null:
+		return
+	if _sound != null:
+		_sound.call("apply", settings.master, settings.camp, settings.voices)
+	if _tuft_front != null:
+		_tuft_front.visible = true
+	for i in _tuft_chunks.size():
+		var node := _tuft_chunks[i] as CanvasItem
+		if node != null:
+			node.visible = settings.grass >= 2 or (settings.grass == 1 and i % 2 == 0)
+	for light: PointLight2D in _lights:
+		light.shadow_enabled = settings.shadows
+	if _fog != null:
+		_fog.visible = settings.fog
+	if _hud != null:
+		_hud.set_ui_scale(settings.ui)
+	if _menu != null:
+		_menu.ui = settings.ui
+	settings.store()
+
+
+## The picture on the card of a shift: the camp as the player last saw it.
+func _grab_frame() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	if img == null or img.is_empty():
+		return
+	# a driver that hands back an empty frame must not paint the cards black
+	var lit: bool = false
+	for at: Vector2i in [Vector2i(320, 180), Vector2i(960, 180), Vector2i(640, 420), Vector2i(200, 600)]:
+		if maxf(img.get_pixel(at.x, at.y).r, maxf(img.get_pixel(at.x, at.y).g, img.get_pixel(at.x, at.y).b)) > 0.02:
+			lit = true
+			break
+	if lit:
+		_shot_image = img
+
+
+func _place_now() -> String:
+	if _inside != "":
+		return "в помещении"
+	return _area if _area != "" else "в лагере"
+
+
+func _save_payload() -> Dictionary:
+	var data: Dictionary = _story.payload()
+	data.merge({
+		"minutes": _day.minutes, "day": _day.day, "visited": _visited, "torch": _torch_mode,
+		"tile": [_door_back.x, _door_back.y] if _inside != "" else [_player.tile.x, _player.tile.y],
+		"wear": _wear_save(), "alife": _alife.save(),
+		"disturbed": _disturbed, "expelled": _expelled,
+	})
+	data["meta"] = {"day": _day.day, "time": _day.clock_text(), "place": _place_now(),
+		"rating": int(round(_alife.rating)), "clues": _story.clue_count(),
+		"when": Time.get_datetime_string_from_system(false, true).replace("T", " ").substr(0, 16)}
+	return data
+
+
+func _save_to(slot: int) -> bool:
+	var ok: bool = _saves.write(slot, _save_payload())
+	_auto_writes += 1
+	if _shot_image != null and (slot != Saves.AUTO or _auto_writes % 5 == 1):
+		_saves.store_shot(slot, _shot_image)     # the autosave gets a new picture once a minute
+	_save_in = 12.0
+	return ok
+
+
 func _start(fresh: bool) -> void:
-	if _saved_game:
-		if fresh:
-			DirAccess.remove_absolute(Story.SAVE)
-		else:
-			_restore()
+	if fresh:
+		_saves.erase(Saves.AUTO)
+		_reset_shift()
+	elif _saves.usable(Saves.AUTO):
+		_restore()
+	if _menu_open():
+		_menu.close()
 	_hud.close_title()
 	if _story.journal.is_empty():
 		_story.note(_day.day, _day.clock_text(), "После ужина вышел пройтись по лагерю.")
 	_save()
 
 
+## «Новая смена»: everything the shift had made is put back the way it was.
+func _reset_shift() -> void:
+	if _inside != "":
+		_leave_room()
+	_hud.close_map()
+	_hud.close_journal()
+	_hud.close_title()
+	if _menu_open():
+		_menu.close()
+	_story = Story.new()
+	_alife = Alife.new()
+	_act1 = Act1.new()
+	_day = Daytime.new()
+	_hud.act = _act1
+	_hud.alife = _alife
+	_visited = {}
+	_torch_mode = -1
+	_disturbed = false
+	_expelled = false
+	_mode = ROUNDS
+	_wear_image.fill(Color(0, 0, 0))
+	_wear_texture.update(_wear_image)
+	_place_actor(_player, _vec(layout["spawn"]))
+	_reset_npcs()
+	_hud_stamp = ""
+	_after_dialogue = Callable()
+	_grace = 0.5
+	_camera.position = _player.position + CAMERA_LIFT
+
+
 func _restore() -> void:
-	var data: Dictionary = _story.load_save()
+	_apply_save(_saves.read(Saves.AUTO))
+
+
+## Puts the camp back the way a shift left it: the investigation, the hour, the
+## life of the people and the grass under their boots.
+func _apply_save(data: Dictionary) -> void:
 	if data.is_empty():
 		return
+	if _inside != "":
+		_leave_room()
+	_hud.close_map()
+	_hud.close_journal()
+	_story.load_data(data)
 	_alife.load_save(data.get("alife", {}))
 	_day.minutes = float(data.get("minutes", _day.minutes))
 	_day.day = int(data.get("day", 1))
+	_last_day = _day.day
 	_visited = data.get("visited", {})
 	_torch_mode = int(data.get("torch", -1))
+	_disturbed = bool(data.get("disturbed", false))
+	_expelled = bool(data.get("expelled", false))
 	_wear_load(String(data.get("wear", "")))
 	var t: Array = data.get("tile", [])
 	if t.size() == 2:
 		_place_actor(_player, grid.center(grid.nearest_free(grid.cell_of(Vector2(t[0], t[1])))))
+	_path.clear()
+	_goal = {}
 	_reset_npcs()
+	_mode = _mode_now()
 	_grace = 6.0
 	_camera.position = _player.position + CAMERA_LIFT
+	_hud_stamp = ""
 
 
 func _save() -> void:
 	_save_in = 12.0
-	if _persist and not _hud.title_open():
-		_story.save({"minutes": _day.minutes, "day": _day.day, "visited": _visited, "torch": _torch_mode,
-				"tile": [_door_back.x, _door_back.y] if _inside != "" else [_player.tile.x, _player.tile.y],
-				"wear": _wear_save(), "alife": _alife.save()})
+	if _persist and not _is_busy():
+		_save_to(Saves.AUTO)
 
 
 # ------------------------------------------------------------------ movement
@@ -2002,8 +2416,10 @@ func _walk_to(world: Vector2, run: bool) -> void:
 			_path = _route(_player.tile, node.tile + Vector2(0.6, 0.6))
 			return
 	for id: String in _spots:
-		if not id in _story.found and world.distance_to(iso(_spots[id]) + Vector2(0, -12)) < 30.0:
+		var where: Vector2 = _spot_at.get(id, iso(_spots[id]))
+		if not id in _story.found and world.distance_to(where + Vector2(0, -12)) < 30.0:
 			_goal = {"kind": "clue", "ref": id}
+			break
 	if _can_sleep() and world.distance_to(iso(_bed) + Vector2(0, -30)) < 48.0:
 		_goal = {"kind": "bed"}
 	_path = _route(_player.tile, _goal_tile(_goal) if not _goal.is_empty() else untile(world))
@@ -2019,7 +2435,7 @@ func _move_npcs(delta: float) -> void:
 		if npc["hidden"]:
 			continue
 		var actor: Node2D = npc["node"]
-		var route := _rounds(npc)
+		var route := _rounds_cached(npc)
 		if route.is_empty():                 # nobody is told to stand nowhere
 			push_warning("%s: empty route" % npc["id"])
 			continue
@@ -2054,6 +2470,10 @@ func _move_npcs(delta: float) -> void:
 				npc["wait"] = float(route[npc["leg"]][2])
 				if _mode >= 0:
 					actor.face(GATHERINGS[_mode][2] - actor.position)
+		# кто стоит без дела — оборачивается на шаги
+		if moved == 0.0 and not talking and not _night and (npc["path"] as Array).is_empty() \
+				and _player.tile.distance_to(actor.tile) < 3.2:
+			actor.face(_player.position - actor.position)
 		actor.animate(delta, moved)
 
 
@@ -2070,6 +2490,16 @@ func _nearest_npc() -> Dictionary:
 	return best
 
 
+## How far a person stands from a piece of furniture, in tiles: zero when he is
+## already at its edge. Measured against the box the piece takes on the floor,
+## so the empty floor next to a room is never mistaken for the thing itself.
+func _spot_gap(spot: Dictionary, tile: Vector2) -> float:
+	var box: Rect2 = spot.get("box", Rect2(spot["at"], Vector2.ZERO))
+	var dx: float = maxf(box.position.x - tile.x, tile.x - box.end.x)
+	var dy: float = maxf(box.position.y - tile.y, tile.y - box.end.y)
+	return Vector2(maxf(dx, 0.0), maxf(dy, 0.0)).length()
+
+
 ## What E would do right now: {} or {kind, ref}.
 func _target() -> Dictionary:
 	var npc := _nearest_npc()
@@ -2084,8 +2514,10 @@ func _target() -> Dictionary:
 		for spot: Dictionary in _room["spots"]:
 			if spot["taken"]:
 				continue
-			var d: float = _player.tile.distance_to(spot["at"])
-			if d < SEARCH_RANGE and d < best_d:
+			# distance to the piece, not to the middle of the room: Valerka has to
+			# stand at it, so there is nothing to search in the empty air
+			var d := _spot_gap(spot, _player.tile)
+			if d < SPOT_REACH and d < best_d:
 				best = {"kind": "spot", "ref": spot}
 				best_d = d
 		var ex: float = _player.tile.distance_to(_room["exit"])
@@ -2191,7 +2623,7 @@ func _alone() -> bool:
 func _search(id: String) -> void:
 	var night := _night
 	var counts: bool = _story.ready_for(id, night)
-	_player.face(iso(_spots[id]) - _player.position + Vector2(0, -1))
+	_player.face(_spot_at.get(id, iso(_spots[id])) - _player.position + Vector2(0, -1))
 	_hud.open_dialogue(_story.clue_lines(id, night))
 	if not counts:
 		return
@@ -2228,14 +2660,18 @@ func _update_prompt() -> void:
 		at = iso(_room["exit"]) + Vector2(0, -20)
 		text = "E — выйти на улицу"
 	elif target["kind"] == "spot":
-		at = iso(target["ref"]["at"]) + Vector2(0, -24)
+		# the label hangs over the piece itself, just above its drawn height
+		var piece: Dictionary = target["ref"]
+		at = iso(piece["at"]) + Vector2(0, -clampf(float(piece.get("h", 60.0)) * 0.72 + 24.0,
+				58.0, 128.0))
 		text = "E — " + ("заглянуть" if String(target["ref"]["kind"]) == "drawer" else "осмотреть")
 	elif target["kind"] == "drawer":
 		at = iso(target["ref"]["at"]) + Vector2(0, -26)
 		text = "E — заглянуть в палату"
 	elif target["kind"] == "clue":
-		at = iso(_spots[target["ref"]]) + Vector2(0, -34)
-		if _player.position.distance_to(at + Vector2(0, 34)) < 30.0:
+		var where: Vector2 = _spot_at.get(target["ref"], iso(_spots[target["ref"]]))
+		at = where + Vector2(0, -34)
+		if _player.position.distance_to(where) < 26.0:
 			at = _player.position + Vector2(0, -_player.height - 6)
 		text = "E — осмотреть"
 	_hud.show_prompt(get_viewport().get_canvas_transform() * at, text)
@@ -2271,24 +2707,6 @@ func _update_area() -> void:
 
 
 ## The map is a picture of the whole camp, rendered once at the start.
-func _map_texture() -> Texture2D:
-	if _map_view == null:
-		var bounds: Array = layout["bounds"]
-		_map_view = SubViewport.new()
-		_map_view.size = Vector2i(1792, 1152)
-		_map_view.world_2d = get_viewport().world_2d
-		_map_view.canvas_cull_mask = 1
-		_map_view.render_target_update_mode = SubViewport.UPDATE_ONCE
-		add_child(_map_view)
-		var eye := Camera2D.new()
-		eye.anchor_mode = Camera2D.ANCHOR_MODE_FIXED_TOP_LEFT
-		eye.position = Vector2(bounds[0], bounds[1])
-		eye.zoom = Vector2.ONE * (_map_view.size.x / float(bounds[2]))
-		_map_view.add_child(eye)
-		eye.make_current()
-	return _map_view.get_texture()
-
-
 func _toggle_map() -> void:
 	if _hud.map_open():
 		_hud.close_map()
@@ -2296,10 +2714,11 @@ func _toggle_map() -> void:
 	if _hud.in_dialogue() or _hud.title_open() or _asleep or _inside != "":
 		return
 	_hud.close_journal()
-	var marks := [{"pos": _player.position, "color": Color("#ff7a66"), "label": _player.title}]
+	# only the six the shift is about — the other thirty are scenery with legs
+	var marks := [{"pos": _player.position, "color": Color("#b6103e"), "label": _player.title}]
 	for npc in _npcs:
-		if not npc["hidden"]:
-			marks.append({"pos": npc["node"].position, "color": Color("#ffd27a"), "label": npc["node"].title})
+		if not npc["hidden"] and String(npc["id"]) in CAST:
+			marks.append({"pos": npc["node"].position, "color": Color("#a8712f"), "label": npc["node"].title})
 	var places := []
 	var found := 0
 	for area: Dictionary in layout["areas"]:
@@ -2308,9 +2727,11 @@ func _toggle_map() -> void:
 			found += 1
 		places.append({"pos": _vec(area["at"]) + Vector2(0, -40), "label": area["name"] if known else "?",
 				"known": known})
-	var b: Array = layout["bounds"]
-	_hud.open_map(Rect2(b[0], b[1], b[2], b[3]), _map_texture(), marks, places,
-			"Мест на карте: %d из %d" % [found, (layout["areas"] as Array).size()])
+	var sheet: Dictionary = _map_sheet.duplicate()
+	sheet["marks"] = marks
+	sheet["places"] = places
+	sheet["counter"] = "Мест на карте: %d из %d" % [found, (layout["areas"] as Array).size()]
+	_hud.open_map(sheet)
 
 
 func _toggle_journal() -> void:
@@ -2354,8 +2775,26 @@ func _is_behind(a: Rect2, b: Rect2) -> bool:
 
 ## Gives every moving thing a place between the static sprites: its "slot" is
 ## the number of the sprite it is drawn right after (-1: before everything).
+## Cheap fingerprint of where everybody stands: the sort below is the dearest
+## thing in a frame, and most frames in a camp change nothing at all.
+func _people_moved() -> bool:
+	var sig := 0.0
+	sig += _player.position.x * 3.0 + _player.position.y * 7.0
+	for npc in _npcs:
+		var p: Vector2 = npc["node"].position
+		sig += p.x * 3.0 + p.y * 7.0
+	if sig == _people_sig:        # exact: a slow step is still a step
+		return false
+	_people_sig = sig
+	return true
+
+
 func _sort_people() -> void:
 	if _inside != "":
+		return
+	if _player.get_parent() != _scenery:     # just came back from a room
+		_people_sorted = false
+	if not _people_moved() and _people_sorted:
 		return
 	var items: Array[Dictionary] = [{"node": _player, "foot": _player.footprint(), "rect": _player.rect()}]
 	for npc in _npcs:
@@ -2423,6 +2862,7 @@ func _sort_people() -> void:
 			_scenery.move_child(node, want)
 		previous = node
 		previous_slot = slot
+	_people_sorted = true
 
 
 ## Buildings and trees standing in front of the player turn translucent.
@@ -2496,6 +2936,13 @@ func _load_json(path: String) -> Dictionary:
 # --------------------------------------------------------------- test helpers
 
 ## `-- --check`: every place and route point must be reachable from the spawn.
+func _run_selftest() -> void:
+	await get_tree().process_frame
+	var battery: RefCounted = Selftest.new()
+	battery.run(self)
+	get_tree().quit(1 if not battery.fails.is_empty() else 0)
+
+
 func _check_reachability() -> void:
 	var targets := []
 	for area: Dictionary in layout["areas"]:
@@ -2567,6 +3014,17 @@ func _report_perf() -> void:
 	for i: int in mini(10, sorted.size()):
 		line += "%s=%d " % [sorted[i], kinds[sorted[i]]]
 	print("node kinds   ", line)
+	if _prof and not _prof_acc.is_empty():
+		var rows: Array = []
+		var total := 0
+		for key: String in _prof_acc:
+			rows.append([int(_prof_acc[key]), key])
+			total += int(_prof_acc[key])
+		rows.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+		var shares := ""
+		for r: Array in rows.slice(0, 8):
+			shares += "%s %.0f%%  " % [r[1], 100.0 * float(r[0]) / maxf(1.0, float(total))]
+		print("per frame     ", shares)
 	print("room cache    ", _rooms.rooms.size() if _rooms != null else 0)
 	var on := 0
 	var shadowed := 0
@@ -2593,6 +3051,13 @@ func _report_perf() -> void:
 ## [--spot clue] [--found a,b] [--act] [--next n] [--journal tab] [--npc id,x,y]
 ## [--seen] [--saved] [--bench frames] [--click x,y] [--load] [--save]`
 ## (x,y are world pixels)
+func _key_event(code: int) -> InputEventKey:
+	var e := InputEventKey.new()
+	e.physical_keycode = code
+	e.pressed = true
+	return e
+
+
 func _scripted_shot(args: PackedStringArray) -> void:
 	var value := func(flag: String) -> String:
 		var i := args.find(flag)
@@ -2613,13 +3078,18 @@ func _scripted_shot(args: PackedStringArray) -> void:
 	if value.call("--at"):
 		_place_actor(_player, place.call(value.call("--at")))
 	for id: String in String(value.call("--found")).split(",", false):
+		if not Story.CLUES.has(id):        # a typo on the command line is not a crash
+			push_warning("--found: no such clue '%s'" % id)
+			continue
 		_story.found.append(id)
 		_story.note(_day.day, _day.clock_text(), Story.CLUES[id]["note"])
-	if value.call("--spot"):
+	if value.call("--spot") and _spots.has(value.call("--spot")):
 		_place_actor(_player, _spots[value.call("--spot")] + Vector2(0.7, 0.5))
 	if value.call("--npc"):
 		var spec: PackedStringArray = String(value.call("--npc")).split(",")
-		_place_actor(_npc(spec[0])["node"], untile(Vector2(spec[1].to_float(), spec[2].to_float())))
+		var who: Dictionary = _npc(spec[0])
+		if not who.is_empty() and spec.size() >= 3:
+			_place_actor(who["node"], untile(Vector2(spec[1].to_float(), spec[2].to_float())))
 	for npc in _npcs:
 		if npc["id"] == value.call("--talk"):
 			_place_actor(_player, npc["node"].tile + Vector2(0.9, 0.5))
@@ -2656,6 +3126,7 @@ func _scripted_shot(args: PackedStringArray) -> void:
 		_room_layer.add_child(room["node"])
 		_inside = kind
 		_room = room
+		_people_sorted = false
 		_scenery.remove_child(_player)
 		(room["node"] as Node2D).add_child(_player)
 		grid = room["grid"]
@@ -2688,8 +3159,7 @@ func _scripted_shot(args: PackedStringArray) -> void:
 	var from := _player.position
 	if args.has("--load"):
 		_persist = true
-		_saved_game = Story.has_save()
-		_hud.show_title(_saved_game)
+		_saved_game = true
 		_start(false)
 	if value.call("--click"):
 		var p: PackedStringArray = String(value.call("--click")).split(",")
@@ -2700,7 +3170,11 @@ func _scripted_shot(args: PackedStringArray) -> void:
 		press.pressed = true
 		Input.parse_input_event(press)
 	if value.call("--talk"):
-		_talk(_npc(value.call("--talk")))
+		var partner: Dictionary = _npc(value.call("--talk"))
+		if partner.is_empty():
+			push_warning("--talk: nobody is called '%s'" % value.call("--talk"))
+		else:
+			_talk(partner)
 	if args.has("--act"):
 		_act()
 	for i in String(value.call("--next")).to_int():
@@ -2713,27 +3187,72 @@ func _scripted_shot(args: PackedStringArray) -> void:
 		_hud.journal_turn(String(value.call("--journal")).to_int())
 		if value.call("--card"):
 			_hud.journal_card(String(value.call("--card")))
+	if value.call("--plan"):                   # the notebook open on a plan of a house
+		_toggle_journal()
+		_hud.journal_room(String(value.call("--plan")))
 	if args.has("--map") or value.call("--savemap"):
 		if _hud.in_dialogue():
 			_hud._dialogue.visible = false
 		_toggle_map()
+	if value.call("--wander"):
+		_wander = String(value.call("--wander")).to_float()
+	if value.call("--save-to"):
+		_persist = true
+		save_to_slot(String(value.call("--save-to")).to_int())
+		for card: Dictionary in save_list():
+			print("slot %d: exists %s %s" % [card["slot"], card["exists"], card["meta"]])
+	if value.call("--load-from"):
+		load_slot(String(value.call("--load-from")).to_int())
+		print("loaded: day %d, clues %d, queue %s" % [_day.day, _story.clue_count(), _player.position])
+	if args.has("--storm"):
+		_weather.wet = 1.0
+		_weather.storm = 1.0
+	if args.has("--start-new"):                # как кнопка «Новая смена» в меню
+		_start(true)
+		print("new shift: day %d, clues %d, menu %s" % [_day.day, _story.clue_count(), _menu.is_open()])
+	if args.has("--start-continue"):           # как кнопка «Продолжить смену»
+		_start(false)
+		print("continue: day %d, clues %d, menu %s" % [_day.day, _story.clue_count(), _menu.is_open()])
+	if args.has("--menu"):
+		_menu.open_main()
+	if args.has("--saves"):
+		_menu.open_main()
+		_menu.open_saves(args.has("--writing"))
+	if args.has("--settings"):
+		_menu.open_settings()
+	if args.has("--pause"):
+		_open_pause()
+	if args.has("--quit-menu"):
+		_menu.open_main()
+		_menu.key(_key_event(KEY_ESCAPE))
+		print("menu after esc: ", _menu.mode, " open ", _menu.is_open())
 	var wait: String = value.call("--wait")
 	await get_tree().create_timer(wait.to_float() if wait else 1.5).timeout
-	await RenderingServer.frame_post_draw
-	get_viewport().get_texture().get_image().save_png(value.call("--shot"))
-	if value.call("--savemap"):
-		_map_view.get_texture().get_image().save_png(value.call("--savemap"))
+	# the headless server never draws a frame, so frame_post_draw would never come:
+	# the scripted shots are also how the logic is tested, without a picture
+	if DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png(value.call("--shot"))
+		if value.call("--savemap"):        # the map fills the screen, so the screen is the map
+			get_viewport().get_texture().get_image().save_png(value.call("--savemap"))
 	print("player at ", _player.position, " moved ", _player.position - from, " fps ", Engine.get_frames_per_second(),
 			" wear peak ", snappedf(_wear_peak, 0.01))
 	if args.has("--save"):
 		_persist = true
-		_save()
-		print("saved: ", FileAccess.get_file_as_string(Story.SAVE))
+		_save_to(Saves.AUTO)         # сцена в этот момент может идти — пишем всё равно
+		var auto := String(_saves.path(Saves.AUTO))
+		print("saved: ", auto, " exists ", FileAccess.file_exists(auto), " ",
+				FileAccess.get_file_as_string(auto).length(), " bytes, clues ", _story.clue_count(),
+				" busy ", _is_busy(), " persist ", _persist)
 	var frames := String(value.call("--bench")).to_int()
 	if frames > 0:
 		var started := Time.get_ticks_usec()
 		for i in frames:
 			await get_tree().process_frame
-		print("bench: %.1f ms per frame, %d draw calls" % [(Time.get_ticks_usec() - started) / 1000.0 / frames,
-				Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)])
+		print("bench: %.1f ms per frame, %d draw calls, %d nodes, %d objects, %.0f MB" % [
+				(Time.get_ticks_usec() - started) / 1000.0 / frames,
+				Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+				Performance.get_monitor(Performance.OBJECT_NODE_COUNT),
+				Performance.get_monitor(Performance.OBJECT_COUNT),
+				Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0])
 	get_tree().quit()

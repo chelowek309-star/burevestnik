@@ -50,7 +50,10 @@ func setup(figure_id: String, meta: Dictionary, shadow: Texture2D) -> void:
 
 	for view: String in VIEWS:
 		var info: Dictionary = meta["views"][view]
-		var entry := {"texture": load(DIR + str(info["atlas"]) + ".png")}
+		# the pictures are loaded when a view is first shown: a camp of thirty
+		# five people owns a hundred and eighty atlases, and nobody ever sees
+		# the back of every one of them in the first second
+		var entry := {"atlas": DIR + str(info["atlas"]) + ".png", "texture": null}
 		for anim: String in ["idle", "walk", "run"]:
 			if info.has(anim):
 				entry[anim] = (info[anim] as Array).map(func(f: Array) -> Array:
@@ -62,6 +65,13 @@ func setup(figure_id: String, meta: Dictionary, shadow: Texture2D) -> void:
 	_sprite.region_filter_clip_enabled = true
 	add_child(_sprite)
 	_apply()
+
+
+## Loads one view ahead of time, so that turning does not stall the frame.
+func warm(view: String) -> void:
+	var entry: Dictionary = _views.get(view, {})
+	if not entry.is_empty() and entry["texture"] == null:
+		entry["texture"] = load(String(entry["atlas"]))
 
 
 ## Turns towards a direction given in screen space.
@@ -111,6 +121,8 @@ func frame_index() -> int:
 
 func _apply() -> void:
 	var entry: Dictionary = _views[FACINGS[facing][0]]
+	if entry["texture"] == null:
+		entry["texture"] = load(String(entry["atlas"]))
 	var frames: Array = entry[_anim]
 	var frame: Array = frames[frame_index() if _anim != "idle" else 0]
 	_sprite.texture = entry["texture"]

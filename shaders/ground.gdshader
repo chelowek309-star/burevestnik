@@ -24,6 +24,8 @@ uniform vec4 decks[8];            // dance floor, pier, bridges, boardwalk
 uniform float deck_along[8];      // 1 = boards run along x
 uniform int deck_count;
 uniform vec4 swamp;               // world centre and radii
+uniform float wet = 0.0;          // 0 dry .. 1 in the middle of a downpour
+uniform float wet_offset = 0.0;
 
 const vec3 INK = vec3(18.0, 14.0, 24.0) / 255.0;
 const vec3 LAV = vec3(154.0, 146.0, 206.0) / 255.0;
@@ -234,5 +236,18 @@ void fragment() {
 	col = mix(col, mix(INK, LAV, 0.12), shadow * 0.6);
 	col = mix(col, INK, pen * 0.62);
 	col += (grain - 0.5) * 11.0 / 255.0 + (fine - 0.5) * 5.0 / 255.0;
+
+	// Rain: the ground darkens, and in the hollows stand puddles that hold the
+	// grey of the sky. Both fade in with `wet`, so a dry camp costs nothing.
+	if (wet > 0.01) {
+		float pud = texture(noise, world * 0.0016 + vec2(wet_offset, wet_offset * 0.5)).r;
+		float low = texture(noise, world * 0.00055).g;
+		float puddle = sm(0.56, 0.74, pud * 0.55 + low * 0.45) * wet;
+		puddle *= 1.0 - sm(0.55, 0.8, trodden) * 0.45;      // tracks hold water too
+		vec3 sky = vec3(0.24, 0.27, 0.36);
+		col = mix(col, col * 0.82, wet * 0.6);
+		col = mix(col, mix(col * 0.66, sky, 0.5), puddle * 0.62);
+		col += vec3(0.04, 0.05, 0.08) * puddle * (0.6 + 0.4 * n_small);
+	}
 	COLOR = vec4(col, 1.0);
 }

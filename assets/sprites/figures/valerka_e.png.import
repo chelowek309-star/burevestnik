@@ -2,7 +2,7 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://djmy8k7n2e31n"
+uid="uid://nydgttohgvvq"
 path="res://.godot/imported/valerka_e.png-5ca3666b8733b65282dc2a91fe771d28.ctex"
 metadata={
 "vram_texture": false
@@ -18,7 +18,7 @@ dest_files=["res://.godot/imported/valerka_e.png-5ca3666b8733b65282dc2a91fe771d2
 compress/mode=1
 compress/high_quality=false
 compress/high_quality_mode=0
-compress/lossy_quality=0.92
+compress/lossy_quality=0.85
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

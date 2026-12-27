@@ -2,7 +2,7 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://s3vucqr7t6s1"
+uid="uid://dqml3f288nj4t"
 path="res://.godot/imported/syoma_se.png-a71813e10878d057358d2b7299173d20.ctex"
 metadata={
 "vram_texture": false
@@ -18,7 +18,7 @@ dest_files=["res://.godot/imported/syoma_se.png-a71813e10878d057358d2b7299173d20
 compress/mode=1
 compress/high_quality=false
 compress/high_quality_mode=0
-compress/lossy_quality=0.92
+compress/lossy_quality=0.85
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

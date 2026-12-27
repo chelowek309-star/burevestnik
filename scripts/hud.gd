@@ -6,8 +6,11 @@ signal act_requested
 signal map_requested
 signal journal_requested
 signal torch_requested
+signal save_requested
+signal menu_requested
 
 const Journal := preload("res://scripts/journal.gd")
+const MapView := preload("res://scripts/map_view.gd")
 
 const TITLE_FONT := preload("res://assets/fonts/RussoOne-Regular.ttf")
 const TEXT_FONT := preload("res://assets/fonts/PTSans-Regular.ttf")
@@ -146,6 +149,12 @@ func _build_hint() -> void:
 	_buttons.add_theme_constant_override("separation", 10)
 	_buttons.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_buttons)
+	var menu := _button("Меню · Esc", 17)
+	menu.pressed.connect(func() -> void: menu_requested.emit())
+	_buttons.add_child(menu)
+	var save := _button("Сохранить · F5", 17)
+	save.pressed.connect(func() -> void: save_requested.emit())
+	_buttons.add_child(save)
 	_torch_button = _button("Фонарик · F", 17)
 	_torch_button.pressed.connect(func() -> void: torch_requested.emit())
 	_buttons.add_child(_torch_button)
@@ -176,6 +185,29 @@ func _build_clock() -> void:
 func set_clock(day: int, time: String, activity: String, clues: String) -> void:
 	_clock_time.text = "День %d · %s" % [day, time]
 	_clock_sub.text = "%s · %s" % [activity, clues]
+
+
+## The corner of the screen: clock, buttons and the hint line. The menu hides
+## them, so a pause does not sit on top of a busy interface.
+func set_chrome(on: bool) -> void:
+	_hint.visible = on and not _dialogue.visible
+	_buttons.visible = on
+	_clock.visible = on
+
+
+## How big the interface is drawn, from the settings: 0.9 .. 1.15.
+func set_ui_scale(scale: float) -> void:
+	var want: float = scale
+	if is_equal_approx(want, 1.0):
+		_root.scale = Vector2.ONE
+		_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_root.offset_right = 0.0
+		_root.offset_bottom = 0.0
+		return
+	var screen := get_viewport().get_visible_rect().size
+	_root.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_root.scale = Vector2(want, want)
+	_root.size = (screen / want).round()
 
 
 func set_torch(available: bool, on: bool) -> void:
@@ -258,21 +290,6 @@ func _build_dialogue() -> void:
 	_next_label.offset_left = -190
 	_next_label.offset_top = -30
 	panel.add_child(_next_label)
-
-
-## From high up the violet crowns read as snow, so the map deepens the cool
-## tones and lets roofs, paths and lamps stand out.
-func _map_shader() -> Shader:
-	var shader := Shader.new()
-	shader.code = """shader_type canvas_item;
-void fragment() {
-	vec3 c = texture(TEXTURE, UV).rgb;
-	float cool = smoothstep(0.03, 0.2, c.b - c.r);
-	float leaf = smoothstep(0.0, 0.05, c.g - max(c.r, c.b));
-	vec3 tone = mix(vec3(1.12, 1.08, 1.04), vec3(0.92, 0.95, 0.90), leaf);
-	COLOR = vec4(c * mix(tone, vec3(0.62, 0.58, 0.72), cool), 1.0);
-}"""
-	return shader
 
 
 # ------------------------------------------------------------------- dialogue
@@ -424,6 +441,11 @@ func journal_tab(i: int) -> void:
 		_journal.show_tab(i)
 
 
+func journal_room(id: String) -> void:
+	if _journal:
+		_journal.select_room(id)
+
+
 func journal_card(meta: String) -> void:
 	if _journal:
 		_journal._open_card(meta)
@@ -465,8 +487,9 @@ func close_map() -> void:
 		_map = null
 
 
-## marks: {pos (world pixels), color, label}; places: {pos, label, known}
-func open_map(bounds: Rect2, texture: Texture2D, marks: Array, places: Array, counter: String) -> void:
+## sheet: bounds, roofs, woods, river, river_half, ground (from MapView.prepare),
+## plus marks: {pos, color, label}, places: {pos, label, known} and counter.
+func open_map(sheet: Dictionary) -> void:
 	close_map()
 	_map = Control.new()
 	_map.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -481,43 +504,46 @@ func open_map(bounds: Rect2, texture: Texture2D, marks: Array, places: Array, co
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_map.add_child(shade)
 
+	var bounds: Rect2 = sheet["bounds"]
 	var screen := get_viewport().get_visible_rect().size
-	var size := bounds.size
-	var fit := minf((screen.x - 40.0) / size.x, (screen.y - 76.0) / size.y)
-	var area := Rect2(((screen - size * fit) * 0.5 + Vector2(0, 20)).round(), (size * fit).round())
-	var picture := TextureRect.new()
-	picture.texture = texture
-	picture.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	picture.position = area.position
-	picture.size = area.size
-	var calm := ShaderMaterial.new()
-	calm.shader = _map_shader()
-	picture.material = calm
-	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_map.add_child(picture)
+	var fit := minf((screen.x - 40.0) / bounds.size.x, (screen.y - 76.0) / bounds.size.y)
+	var area := Rect2(((screen - bounds.size * fit) * 0.5 + Vector2(0, 30)).round(), (bounds.size * fit).round())
+	var drawn := MapView.new()          # the sheet itself: paper, water, woods, roofs
+	drawn.bounds = bounds
+	drawn.area = area
+	drawn.roofs = sheet.get("roofs", [])
+	drawn.woods = sheet.get("woods", [])
+	drawn.river = sheet.get("river", PackedVector2Array())
+	drawn.river_half = float(sheet.get("river_half", 190.0))
+	drawn.ground = sheet.get("ground", {})
+	drawn.decks = sheet.get("decks", [])
+	drawn.fires = sheet.get("fires", [])
+	_map.add_child(drawn)
 
+	var marks: Array = sheet.get("marks", [])
+	var places: Array = sheet.get("places", [])
 	var to_screen := func(p: Vector2) -> Vector2:
 		return area.position + (p - bounds.position) / bounds.size * area.size
-	var title := _label(TITLE_FONT, 24, PAPER, 6)
+	# the header sits on the sheet itself, clear of the clock in the corner
+	var title := _label(TITLE_FONT, 22, Color("#2b2333"), 6)
 	title.text = "Лагерь «Буревестник»"
-	title.position = Vector2(area.position.x, area.position.y - 36)
+	title.position = Vector2(area.position.x + 26, area.position.y + 14)
 	_map.add_child(title)
 	var count := _label(HAND_FONT, 26, OCHRE, 5)
-	count.text = counter
-	count.position = Vector2(area.position.x + 330, area.position.y - 37)
+	count.text = String(sheet.get("counter", ""))
+	count.position = Vector2(area.position.x + 300, area.position.y + 13)
 	_map.add_child(count)
-	var close := _label(TEXT_FONT, 16, MUTED, 4)
+	var close := _label(TEXT_FONT, 15, Color(0.29, 0.24, 0.33, 0.75), 4)
 	close.text = "M / Esc / клик — закрыть"
-	close.position = Vector2(area.end.x - 190, area.position.y - 28)
 	_map.add_child(close)
+	close.position = Vector2(area.end.x - close.size.x - 26, area.position.y + 20)
 	# names must not cover each other or the dots of people
 	var taken: Array[Rect2] = []
 	for mark: Dictionary in marks:
 		taken.append(Rect2(to_screen.call(mark["pos"]) - Vector2(7, 7), Vector2(14, 14)))
 	for place: Dictionary in places:
 		var known: bool = place["known"]
-		var l := _label(BOLD_FONT, 14 if known else 18, PAPER if known else OCHRE, 6)
+		var l := _label(BOLD_FONT, 14 if known else 15, PAPER if known else Color(0.42, 0.34, 0.30, 0.8), 6)
 		l.text = place["label"]
 		_map.add_child(l)
 		l.reset_size()

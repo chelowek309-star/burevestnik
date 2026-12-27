@@ -2,7 +2,7 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ucmnqu13qyja"
+uid="uid://b57t1d6hb225j"
 path="res://.godot/imported/roza_e.png-c01ce65c598f938e3d3ab90dc133da83.ctex"
 metadata={
 "vram_texture": false
@@ -18,7 +18,7 @@ dest_files=["res://.godot/imported/roza_e.png-c01ce65c598f938e3d3ab90dc133da83.c
 compress/mode=1
 compress/high_quality=false
 compress/high_quality_mode=0
-compress/lossy_quality=0.92
+compress/lossy_quality=0.85
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

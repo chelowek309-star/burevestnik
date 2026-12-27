@@ -2,7 +2,7 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://mn76etd7e47l"
+uid="uid://yik1bv4kxbxx"
 path="res://.godot/imported/grishka_se.png-1ac3c04cf36a892444b12d5e81b20d19.ctex"
 metadata={
 "vram_texture": false
@@ -18,7 +18,7 @@ dest_files=["res://.godot/imported/grishka_se.png-1ac3c04cf36a892444b12d5e81b20d
 compress/mode=1
 compress/high_quality=false
 compress/high_quality_mode=0
-compress/lossy_quality=0.92
+compress/lossy_quality=0.85
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

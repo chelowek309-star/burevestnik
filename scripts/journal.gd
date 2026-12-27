@@ -12,7 +12,9 @@ const PAPER := Color("#eee2f2")
 const INK := Color("#120e18")
 const FADED := Color("#665f94")
 const RED := Color("#b6103e")
-const TABS := ["Дневник", "Имена", "Улики", "Выводы", "Распорядок", "Рейтинг"]
+const TABS := ["Дневник", "Имена", "Улики", "Выводы", "Распорядок", "Планы", "Рейтинг"]
+const Plans := preload("res://scripts/plans.gd")
+const PlanView := preload("res://scripts/plan_view.gd")
 
 ## Words the parser underlines: stem -> what the card would be about.
 const LINKS := [
@@ -191,6 +193,8 @@ func show_tab(i: int) -> void:
 		4:
 			_routine()
 		5:
+			_plans()
+		6:
 			_rating()
 	_scroll.set_deferred("scroll_vertical", 100000 if tab == 0 else 0)
 
@@ -393,6 +397,87 @@ func _routine() -> void:
 				RED if current else INK)
 	_line("После отбоя по лагерю ходит вожатый с фонарём. Увидит — отправит спать. За деревьями и домами не видно, а горящий фонарик заметен издалека.",
 			TEXT_FONT, 17, FADED)
+
+
+## The plans of the houses, sketched by hand and kept between the routine and
+## the rating: one list of buildings, one sheet at a time. The sheet is built
+## from the very plan the room itself is built from (scripts/plans.gd).
+func _plans() -> void:
+	var kind: String = Plans.last_kind
+	var index: int = Plans.last_index
+	var sheet: Dictionary = Plans.sheet(kind, index)
+	_line("Планы лагеря", HAND_FONT, 30, RED)
+	_line("Сняты по памяти и по тому, что видно с крыльца. Где искать — отмечено вопросом.",
+			TEXT_FONT, 16, FADED)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	body_row(row)
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 4)
+	row.add_child(list)
+	for id: String in Plans.kinds():
+		var b := Button.new()
+		b.text = String(Plans.rooms_of(id)[0])
+		b.focus_mode = Control.FOCUS_NONE
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.custom_minimum_size = Vector2(178, 0)
+		b.add_theme_font_override("font", TEXT_FONT)
+		b.add_theme_font_size_override("font_size", 16)
+		_style(b, id == kind)
+		b.pressed.connect(func() -> void:
+			Plans.last_kind = id
+			Plans.last_index = 0
+			show_tab(5))
+		list.add_child(b)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 6)
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(column)
+	var view := PlanView.new()
+	view.plan = sheet
+	view.custom_minimum_size = Vector2(496, 300)
+	view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	view.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	column.add_child(view)
+	# the same house may hold several plans; the room behind the other door is
+	# the same house with other furniture, and the book shows them all
+	var pages := HBoxContainer.new()
+	pages.add_theme_constant_override("separation", 4)
+	column.add_child(pages)
+	for i in Plans.count(kind):
+		var b := Button.new()
+		b.text = str(i + 1)
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(34, 0)
+		b.add_theme_font_override("font", TEXT_FONT)
+		b.add_theme_font_size_override("font_size", 15)
+		_style(b, i == index)
+		b.pressed.connect(func() -> void:
+			Plans.last_index = i
+			show_tab(5))
+		pages.add_child(b)
+	var note := _line(String(sheet.get("note", "")), TEXT_FONT, 18)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var marks := "   ".join(_marks_line(Plans.legend_of(sheet["grid"])))
+	_line("Обозначения: " + marks, TEXT_FONT, 16, FADED)
+
+
+## Opens the plans on a given house: "dorm" or "dorm:2". For the shots and tests.
+func select_room(id: String) -> void:
+	var parts := id.split(":")
+	var kind := String(parts[0])
+	if not Plans.kinds().has(kind):
+		return
+	Plans.last_kind = kind
+	Plans.last_index = clampi(int(parts[1]) if parts.size() > 1 else 0, 0, Plans.count(kind) - 1)
+	show_tab(5)
+
+
+func _marks_line(legend: Array) -> PackedStringArray:
+	var out := PackedStringArray()
+	for pair: Array in legend:
+		out.append("%s — %s" % [String(pair[0]), String(pair[1])])
+	return out
 
 
 func _rating() -> void:

@@ -2,7 +2,7 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://lhvr5cpll5ee"
+uid="uid://derut0fmjvjqe"
 path="res://.godot/imported/lyovka_e.png-63b849f6bc1799c1fe5abbc71d1f2bcf.ctex"
 metadata={
 "vram_texture": false
@@ -18,7 +18,7 @@ dest_files=["res://.godot/imported/lyovka_e.png-63b849f6bc1799c1fe5abbc71d1f2bcf
 compress/mode=1
 compress/high_quality=false
 compress/high_quality_mode=0
-compress/lossy_quality=0.92
+compress/lossy_quality=0.85
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

@@ -2,7 +2,7 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://777o2735s6vh"
+uid="uid://mak5j75uhr0b"
 path="res://.godot/imported/arkady_e.png-16ddc9d7fcfebe462803da294960c10a.ctex"
 metadata={
 "vram_texture": false
@@ -18,7 +18,7 @@ dest_files=["res://.godot/imported/arkady_e.png-16ddc9d7fcfebe462803da294960c10a
 compress/mode=1
 compress/high_quality=false
 compress/high_quality_mode=0
-compress/lossy_quality=0.92
+compress/lossy_quality=0.85
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

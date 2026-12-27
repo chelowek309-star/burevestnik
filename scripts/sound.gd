@@ -8,6 +8,8 @@ extends Node
 ## frame, `step(kind, at, loud, pitch)` when a boot lands.
 
 const DIR := "res://assets/sound/"
+const BUS_CAMP := "camp"          # wind, fire, water, the loudspeaker, the night
+const BUS_VOICES := "voices"      # boots, creaks, the talk of portraits
 const POOL := 10                 # voices for footsteps and creaks
 const STEP_KINDS := ["grass", "dirt", "wood"]
 
@@ -25,10 +27,13 @@ const VOL_HORN := -23.0          # the loudspeaker is still the loudest thing he
 const VOL_STEP := -23.0
 const VOL_CREAK := -32.0
 const VOL_VOICE := -31.0
+const VOL_RAIN := -22.0
 
 var _steps := {}                 # kind -> [AudioStreamWAV]
 var _voices := {}                # figure id -> AudioStreamWAV
 var _wind: AudioStreamPlayer
+var _rain: AudioStreamPlayer
+var _thunder: AudioStreamPlayer
 var _night: AudioStreamPlayer
 var _fire: Array[AudioStreamPlayer2D] = []
 var _water: Array[AudioStreamPlayer2D] = []
@@ -45,6 +50,7 @@ var _started := false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_ensure_buses()
 	for kind: String in STEP_KINDS:
 		_steps[kind] = []
 		for i in range(1, 5):
@@ -56,14 +62,41 @@ func _ready() -> void:
 		if ResourceLoader.exists(path):
 			_voices[id] = load(path) as AudioStreamWAV
 	_wind = _looper("wind", VOL_WIND)
+	_rain = _looper("rain", -80.0)
+	_thunder = _looper("thunder", VOL_RAIN)
+	_thunder.stream.loop_mode = AudioStreamWAV.LOOP_DISABLED
 	_night = _looper("night", VOL_NIGHT)
 	for i in POOL:
 		var p := AudioStreamPlayer2D.new()
-		p.bus = "Master"
+		p.bus = BUS_VOICES
 		p.max_distance = 900.0
 		p.attenuation = 1.4
 		add_child(p)
 		_pool.append(p)
+
+
+## Two groups of sound, so the player can turn the camp down without losing
+## the boots under his own feet.
+func _ensure_buses() -> void:
+	for name: String in [BUS_CAMP, BUS_VOICES]:
+		if AudioServer.get_bus_index(name) == -1:
+			var i := AudioServer.bus_count
+			AudioServer.add_bus(i)
+			AudioServer.set_bus_name(i, name)
+			AudioServer.set_bus_send(i, "Master")
+
+
+## Applies the three levels from the settings, 0..1 each.
+func apply(master: float, camp: float, voices: float) -> void:
+	AudioServer.set_bus_volume_db(0, _db(master))
+	for pair: Array in [[BUS_CAMP, camp], [BUS_VOICES, voices]]:
+		var i := AudioServer.get_bus_index(String(pair[0]))
+		if i >= 0:
+			AudioServer.set_bus_volume_db(i, _db(float(pair[1])))
+
+
+static func _db(value: float) -> float:
+	return -80.0 if value <= 0.01 else linear_to_db(value)
 
 
 func _looper(name: String, volume: float) -> AudioStreamPlayer:
@@ -76,6 +109,7 @@ func _looper(name: String, volume: float) -> AudioStreamPlayer:
 		stream.loop_end = int(stream.get_length() * stream.mix_rate)
 		player.stream = stream
 	player.volume_db = volume
+	player.bus = BUS_CAMP
 	player.autoplay = false
 	add_child(player)
 	return player
@@ -92,6 +126,7 @@ func _placed(name: String, at: Vector2, volume: float, distance := 700.0) -> Aud
 			stream.loop_end = int(stream.get_length() * stream.mix_rate)
 		p.stream = stream
 	p.position = at
+	p.bus = BUS_CAMP
 	p.volume_db = volume
 	p.max_distance = distance
 	p.attenuation = 1.2
@@ -117,6 +152,9 @@ func begin(fires: Array, river: Array, horns: Array) -> void:
 		_horn.append(p)
 	_wind.play()
 	_night.play()
+	_rain.play()
+	_thunder.play()
+	_thunder.stop()
 	if OS.is_debug_build():
 		print("sound: steps ", _steps.size(), " kinds, voices ", _voices.size(),
 				", fires ", _fire.size(), ", water ", _water.size(), ", horns ", _horn.size(),
@@ -134,6 +172,23 @@ func mood(dark: float, walking: bool) -> void:
 	if _night and _night.playing:
 		_night.volume_db = lerpf(_night.volume_db, _night_wanted, 0.01)
 	_night_level = night
+
+
+## Дождь: 0 — сухо, 1 — льёт. Уровень подкрадывается, а не прыгает.
+func rain(level: float) -> void:
+	if _rain == null:
+		return
+	var want := -80.0 if level <= 0.02 else VOL_RAIN + clampf(linear_to_db(level), -30.0, 0.0)
+	_rain.volume_db = lerpf(_rain.volume_db, want, 0.06)
+
+
+## Гром: один раскат, с треском в начале.
+func thunder() -> void:
+	if _thunder == null:
+		return
+	_thunder.pitch_scale = randf_range(0.9, 1.06)
+	_thunder.volume_db = VOL_RAIN + randf_range(-4.0, 0.0)
+	_thunder.play()
 
 
 ## A boot: `kind` is grass, dirt or wood, `at` the place on the ground.

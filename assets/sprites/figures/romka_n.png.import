@@ -2,7 +2,7 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cjl27lpof2fks"
+uid="uid://csou53a2o1o18"
 path="res://.godot/imported/romka_n.png-cf9e12ff6c0e71a8b18cd3b02fbd1eb1.ctex"
 metadata={
 "vram_texture": false
@@ -18,7 +18,7 @@ dest_files=["res://.godot/imported/romka_n.png-cf9e12ff6c0e71a8b18cd3b02fbd1eb1.
 compress/mode=1
 compress/high_quality=false
 compress/high_quality_mode=0
-compress/lossy_quality=0.92
+compress/lossy_quality=0.85
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

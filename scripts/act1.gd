@@ -60,6 +60,10 @@ const BEATS = [
 		"day": 1, "from": 0, "to": 24 * 60, "night": false, "clues": 0, "thoughts": 0,
 	},
 	{
+		"id": "canteen", "scene": "canteen",
+		"day": 1, "from": 12 * 60 + 20, "to": 15 * 60 + 20, "night": false, "clues": 1, "thoughts": 0,
+	},
+	{
 		"id": "lineup", "scene": "lineup",
 		"day": 1, "from": 13 * 60, "to": 18 * 60, "night": false, "clues": 2, "thoughts": 0,
 	},
@@ -68,12 +72,24 @@ const BEATS = [
 		"day": 1, "from": 19 * 60, "to": 24 * 60, "night": false, "clues": 4, "thoughts": 2,
 	},
 	{
+		"id": "river", "scene": "river",
+		"day": 1, "from": 21 * 60, "to": 23 * 60 + 30, "night": true, "clues": 3, "thoughts": 1,
+	},
+	{
 		"id": "night1", "scene": "night1",
 		"day": 1, "from": 22 * 60, "to": 24 * 60, "night": true, "clues": 4, "thoughts": 2,
 	},
 	{
 		"id": "dawn", "scene": "dawn",
 		"day": 2, "from": 0, "to": 9 * 60, "night": false, "clues": 5, "thoughts": 2,
+	},
+	{
+		"id": "noon2", "scene": "noon2",
+		"day": 2, "from": 10 * 60 + 30, "to": 17 * 60, "night": false, "clues": 6, "thoughts": 3,
+	},
+	{
+		"id": "storm", "scene": "storm",
+		"day": 2, "from": 17 * 60 + 20, "to": 21 * 60, "night": false, "clues": 6, "thoughts": 3,
 	},
 	{
 		"id": "finale", "scene": "finale",

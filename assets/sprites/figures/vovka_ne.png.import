@@ -2,7 +2,7 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://kfpd7gahano7"
+uid="uid://ca15konhhjvt3"
 path="res://.godot/imported/vovka_ne.png-753d8610b689444d284a29030a08ae96.ctex"
 metadata={
 "vram_texture": false
@@ -18,7 +18,7 @@ dest_files=["res://.godot/imported/vovka_ne.png-753d8610b689444d284a29030a08ae96
 compress/mode=1
 compress/high_quality=false
 compress/high_quality_mode=0
-compress/lossy_quality=0.92
+compress/lossy_quality=0.85
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

@@ -2,7 +2,7 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c485hgf76me1b"
+uid="uid://deb3i6d302vpj"
 path="res://.godot/imported/polya_s.png-23c3975032c3c72bbd5e2817180c8b77.ctex"
 metadata={
 "vram_texture": false
@@ -18,7 +18,7 @@ dest_files=["res://.godot/imported/polya_s.png-23c3975032c3c72bbd5e2817180c8b77.
 compress/mode=1
 compress/high_quality=false
 compress/high_quality_mode=0
-compress/lossy_quality=0.92
+compress/lossy_quality=0.85
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

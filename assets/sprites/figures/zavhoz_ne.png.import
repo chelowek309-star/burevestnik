@@ -2,7 +2,7 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bayp20kftg7je"
+uid="uid://bnf300wq5mkbq"
 path="res://.godot/imported/zavhoz_ne.png-5bc8fda4fcdf28c98df516f432a09a25.ctex"
 metadata={
 "vram_texture": false
@@ -18,7 +18,7 @@ dest_files=["res://.godot/imported/zavhoz_ne.png-5bc8fda4fcdf28c98df516f432a09a2
 compress/mode=1
 compress/high_quality=false
 compress/high_quality_mode=0
-compress/lossy_quality=0.92
+compress/lossy_quality=0.85
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1

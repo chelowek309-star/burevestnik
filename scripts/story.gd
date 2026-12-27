@@ -104,6 +104,13 @@ func clue_lines(id: String, night: bool) -> Array:
 func special_talk(npc: String, day: int) -> Array:
 	match npc:
 		"lyovka":
+			if flags.has("think_quiet") and not flags.has("lyovka_after_quiet"):
+				flags["lyovka_after_quiet"] = day
+				return [["lyovka", "Лёвка", "Лагунов. Ты почему не спишь?", "base"],
+						["valerka", "Валерка", "А ты?", "worry"],
+						["lyovka", "Лёвка", "Мне не надо спать. Мне надо, чтобы ты не видел, как я выхожу.", "base"],
+						["valerka", "Валерка", "Лёвка...", "worry"],
+						["lyovka", "Лёвка", "Спи. И дверь держи закрытой, я всё равно войти не смогу.", "base"]]
 			if "cap" in found and not flags.has("lyovka_asked"):
 				flags["lyovka_asked"] = day
 				return [["valerka", "Валерка", "Лёвка, это не твоя пилотка? Из болота.", "worry"],
@@ -117,6 +124,12 @@ func special_talk(npc: String, day: int) -> Array:
 						["valerka", "Валерка", "Ты чего? А твои записи — кто ночью выходит?", "worry"],
 						["lyovka", "Лёвка", "Никто не выходит. Ночью пионеры спят. И ты спи, Лагунов. Крепко.", "base"]]
 		"igor":
+			if flags.has("storm_done") and not flags.has("igor_after_storm"):
+				flags["igor_after_storm"] = day
+				return [["igor", "Игорь", "Ты видел то же, что и я. И про лодку, и про свечу.", "base"],
+						["valerka", "Валерка", "И вы видели. И молчите.", "worry"],
+						["igor", "Игорь", "Я здесь четвёртый год. На пятую смену не остаюсь.", "base"],
+						["igor", "Игорь", "Сегодня ночью из корпуса — ни шагу. Совсем.", "base"]]
 			if found.size() >= 4 and not flags.has("igor_warned"):
 				flags["igor_warned"] = true
 				return [["igor", "Игорь", "Я вижу, как ты везде суёшь нос, Лагунов.", "base"],
@@ -124,6 +137,11 @@ func special_talk(npc: String, day: int) -> Array:
 						["valerka", "Валерка", "Вы тоже знаете?..", "worry"],
 						["igor", "Игорь", "Марш отсюда.", "base"]]
 		"nastya":
+			if flags.has("think_dont_call") and not flags.has("nastya_after_well"):
+				flags["nastya_after_well"] = day
+				return [["nastya", "Настя", "На вот. Нитку. Бабушка говорила: обвяжи руку и не развязывай до утра.", "base"],
+						["valerka", "Валерка", "Это работает?", "worry"],
+						["nastya", "Настя", "Не знаю. Но бабушка дожила до восьмидесяти в деревне, где все умирали молодыми.", "base"]]
 			if "board" in found and not flags.has("nastya_asked"):
 				flags["nastya_asked"] = day
 				return [["valerka", "Валерка", "Настя, ты видела доску у клуба? Там под фотографиями крестики.", "worry"],
@@ -131,6 +149,11 @@ func special_talk(npc: String, day: int) -> Array:
 						["valerka", "Валерка", "Кому не отвечать?", "worry"],
 						["nastya", "Настя", "Тем, кто зовёт ночью по имени. Мне бабушка то же самое говорила.", "base"]]
 		"nosatov":
+			if flags.has("noon2_done") and not flags.has("nosatov_after_noon"):
+				flags["nosatov_after_noon"] = day
+				return [["valerka", "Валерка", "Вы написали «комары», чтобы журнал никто не читал.", "worry"],
+						["nosatov", "Носатов", "Написал. И буду писать, пока сам не пойму, что это.", "base"],
+						["nosatov", "Носатов", "Мне пятьдесят два. Я не хочу умереть от того, чему не знаю названия.", "base"]]
 			if "doctor" in found and not flags.has("nosatov_asked"):
 				flags["nosatov_asked"] = day
 				return [["nosatov", "Носатов", "Ты читал мой журнал. Не отпирайся, у тебя лицо виноватое.", "base"],
@@ -199,21 +222,32 @@ static func has_save() -> bool:
 	return FileAccess.file_exists(SAVE)
 
 
-func save(extra: Dictionary) -> void:
-	var data := {"found": found, "flags": flags, "journal": journal, "talks": talks}
+## The investigation as a part of a shift's file.
+func payload() -> Dictionary:
+	return {"found": found, "flags": flags, "journal": journal, "talks": talks}
+
+
+## The reverse of payload(): puts a shift's investigation back.
+func load_data(data: Dictionary) -> void:
+	found = data.get("found", [])
+	flags = data.get("flags", {})
+	journal = data.get("journal", [])
+	talks = data.get("talks", {})
+
+
+func save(extra: Dictionary, path := SAVE) -> void:
+	var data := payload()
 	data.merge(extra)
-	var file := FileAccess.open(SAVE, FileAccess.WRITE)
+	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file:
 		file.store_string(JSON.stringify(data))
 
 
 ## Restores the investigation; returns the rest of the saved game.
-func load_save() -> Dictionary:
-	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
+func load_save(path := SAVE) -> Dictionary:
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if not data is Dictionary:
 		return {}
-	found = data.get("found", [])
-	flags = data.get("flags", {})
-	journal = data.get("journal", [])
-	talks = data.get("talks", {})
-	return data
+	var shift: Dictionary = data
+	load_data(shift)
+	return shift
