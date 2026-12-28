@@ -35,6 +35,8 @@ const Story := preload("res://scripts/story.gd")
 const Alife := preload("res://scripts/alife.gd")
 const Act1 := preload("res://scripts/act1.gd")
 const Act1Scenes := preload("res://scripts/act1_scenes.gd")
+const Act2 := preload("res://scripts/act2.gd")
+const Act2Scenes := preload("res://scripts/act2_scenes.gd")
 const Cutscene := preload("res://scripts/cutscene.gd")
 const Selftest := preload("res://scripts/selftest.gd")
 const Menu := preload("res://scripts/menu.gd")
@@ -44,6 +46,7 @@ const Weather := preload("res://scripts/weather.gd")
 const Rooms := preload("res://scripts/rooms.gd")
 const CastTalks := preload("res://scripts/cast_talks.gd")
 const CastNight := preload("res://scripts/cast_night.gd")
+const Quiet := preload("res://scripts/quiet.gd")
 const GroundShader := preload("res://shaders/ground.gdshader")
 const RainShader := preload("res://shaders/rain.gdshader")
 const SwayShader := preload("res://shaders/sway.gdshader")
@@ -53,6 +56,8 @@ const SEARCH_RANGE := 1.7    # tiles
 ## How close Valerka has to stand to the very piece he searches: he must be at
 ## it, not a couple of steps away in the middle of the floor.
 const SPOT_REACH := 0.62     # tiles from the furniture itself
+## Дом за рекой: в этих комнатах живёт Тихий (в лагерных корпусах его нет).
+const HOUSE_ROOMS := ["seni", "candle", "nursery", "cellar", "attic"]
 const BED := Vector2(-914, 899)      # the door of Valerka's dorm, world pixels
 const GROUND_ISO := 0.58     # how flat a circle on the ground looks
 ## Where people go after lights out: world x, y, seconds to stay there. A route
@@ -246,6 +251,12 @@ var _player: Node2D
 var _player_fast := false
 var _flag := {}
 var _npcs: Array[Dictionary] = []
+var _quiet: Node2D = null        # Тихий: живёт только в доме за рекой
+var _dev_quiet := false          # dev: печатать, что он делает (--quietdebug)
+var _dev_house := false          # dev: печатать, что слышно в доме (--housedebug)
+var _house_tick := 1.0
+var _quiet_log := 0.0
+var _shadow_soft: Texture2D      # мягкая тень под фигурой
 var _partner := {}
 var _path: Array = []          # tile positions still to visit
 var _goal := {}               # what a click asked to talk to or search
@@ -258,6 +269,12 @@ var _visited := {}
 var _day: RefCounted          # clock and routine
 var _story: RefCounted        # investigation and saving
 var _act1: RefCounted         # the first act: thoughts, scenes, the clock of the shift
+var _act2: RefCounted         # the second act: one night across the river
+var _ending_spots := {}       # поступок -> тайл, на котором стоит вещь
+var _ending := ""             # какой поступок уже сделан, пока играет эпилог
+var _house_door := Vector2.ZERO   # порог дома за рекой, пока ночь не доиграна
+var _scene_next := ""         # сцена комнаты, которую пора играть
+var _scene_wait := 0.0
 var _cut: CanvasLayer         # the director of the scenes
 var _beat := ""               # which scene is playing right now
 var _alife: RefCounted        # the camp living its own life
@@ -333,6 +350,8 @@ func _ready() -> void:
 	layout = _load_json("res://data/layout.json")
 	_map_sheet = MapView.prepare(layout)      # the drawn plan of the camp, built once
 	grid = Grid.new(layout["walk"])
+	_dev_quiet = OS.get_cmdline_user_args().has("--quietdebug")
+	_dev_house = OS.get_cmdline_user_args().has("--housedebug")
 	if OS.get_cmdline_user_args().has("--walkdebug"):   # dev: paint the hitboxes over the camp
 		_walk_debug = preload("res://scripts/walk_debug.gd").new()
 		_walk_debug.grid = grid
@@ -346,6 +365,7 @@ func _ready() -> void:
 	_day = Daytime.new()
 	_story = Story.new()
 	_act1 = Act1.new()
+	_act2 = Act2.new()
 	_alife = Alife.new()
 	_rooms = Rooms.new()
 	_weather = Weather.new()
@@ -399,6 +419,7 @@ func _ready() -> void:
 	_hud.sound = _sound
 	_hud.alife = _alife
 	_hud.act = _act1
+	_hud.acts = [_act1, _act2]
 	_hud.setup(_load_json("res://assets/sprites/portraits/portraits.json"))
 	_hud.act_requested.connect(_act)
 	_hud.map_requested.connect(_toggle_map)
@@ -964,12 +985,38 @@ func _add_people() -> void:
 		_npcs.append({"node": actor, "id": data["id"], "route": route, "night": night,
 				"speed": float(data["speed"]), "leg": 0, "wait": float(route[0][2]), "path": [], "hidden": false})
 
+	_add_keeper(shadow)
+
 	var pole: Node2D = FlagPole.new()
 	var at := _vec(layout["flag"])
 	pole.position = iso(at)
 	_scenery.add_child(pole)
 	_flag = {"node": pole, "foot": Rect2(at - Vector2(0.2, 0.2), Vector2(0.4, 0.4)),
 			"rect": Rect2(pole.position + Vector2(-12, -164), Vector2(58, 170))}
+
+
+## Смотрительница башни. Она не ходит по распорядку: стоит у своей башни и
+## днём, и ночью, и разговаривает только тогда, когда Валерка сам подойдёт.
+func _add_keeper(shadow: Texture2D) -> void:
+	var actor: Node2D = Actor.new()
+	actor.visibility_layer = 2
+	_scenery.add_child(actor)
+	actor.setup("smotr", figure_meta["smotr"], shadow)
+	_self_shadow(actor)
+	actor.title = "Смотрительница"
+	var spot: Vector2 = _spots.get("tower", untile(Vector2(896, -772))) + Vector2(0.9, 1.3)
+	var cell: Vector2i = grid.nearest_free(grid.cell_of(spot))
+	var at: Vector2 = grid.center(cell) if cell.x >= 0 else spot
+	_place_actor(actor, at)
+	actor.face(iso(at + Vector2(-1, -1)) - iso(at))
+	_warm_views.append([actor, "s"])
+	# у неё в руке керосиновая лампа: в темноте её видно по ней, а не по фигуре
+	_light(iso(at) + Vector2(0, -34), Color(1.0, 0.62, 0.30), 1.15, 0.85, "fire")
+	_halo(actor, Vector2(6, -40), Color(1.0, 0.58, 0.26), 0.34, 74.0, "fire")
+	if OS.get_cmdline_user_args().has("--quietdebug"):
+		print("keeper: tile %s world %s" % [str(at), str(iso(at))])
+	_npcs.append({"node": actor, "id": "smotr", "route": [[at.x, at.y, 0.0]], "night": [[at.x, at.y, 0.0]],
+			"speed": 0.0, "leg": 0, "wait": 0.0, "path": [], "hidden": false, "keeper": true})
 
 
 func _add_ambience() -> void:
@@ -1101,14 +1148,15 @@ func _update_weather(delta: float) -> void:
 	if _rain_mat != null:
 		_rain_mat.set_shader_parameter("wet", wet)
 		_rain_mat.set_shader_parameter("storm", storm)
+	var indoors := _inside != ""          # под крышей дождь не идёт, он стучит по ней
 	if _rain_rect != null:
-		_rain_rect.visible = wet > 0.02
+		_rain_rect.visible = wet > 0.02 and not indoors
 	if _flash != null and _flash.color.a > 0.0:
 		_flash.color.a = maxf(0.0, _flash.color.a - delta * 1.7)
 	if _ground_mat != null:
 		_ground_mat.set_shader_parameter("wet", wet)
 		_ground_mat.set_shader_parameter("wet_offset", fmod(_time * 0.02, 100.0))
-	_sound.rain(wet)
+	_sound.rain(wet * (0.35 if indoors else 1.0))
 	if _weather.thunder_now:
 		_weather.thunder_now = false
 		_sound.thunder()
@@ -1271,13 +1319,41 @@ func _add_torches() -> void:
 func _place_spots() -> void:
 	var snap := func(world: Vector2) -> Vector2:
 		return grid.center(grid.nearest_free(grid.cell_of(untile(world))))
-	for id: String in Story.CLUES:
+	for id: String in Story.all_clues():
+		var data: Dictionary = Story.clue(id)
+		if not data.has("at"):
+			continue                  # улики дома лежат в комнатах, а не на земле
 		# where the thing itself stands: the walk goes to the free tile beside it,
 		# but the label and the click stay on the thing
-		_spot_at[id] = _vec(Story.CLUES[id]["at"])
+		_spot_at[id] = _vec(data["at"])
 		_spots[id] = snap.call(_spot_at[id])
 	_bed = snap.call(BED)
 	_place_doors()
+	_place_endings()
+
+
+## Три вещи во дворе на рассвете: дверь, окно с именем и канистра.
+## Появляются только тогда, когда ночь доиграна, и только по одной на поступок.
+func _place_endings() -> void:
+	_ending_spots.clear()
+	_place_house_door()
+	if _story == null or not _story.flags.has("morning_done") or _story.flags.has("ending"):
+		return
+	for id: String in Act2.ACTIONS:
+		var at: Vector2 = untile(_vec(Act2.ACTIONS[id]["at"]))
+		_ending_spots[id] = grid.center(grid.nearest_free(grid.cell_of(at)))
+	# и четвёртый путь: не поступок, а уехать, ничего не тронув
+	var boat: Vector2 = untile(_vec(Act2.NOBODY["at"]))
+	_ending_spots["none"] = grid.center(grid.nearest_free(grid.cell_of(boat)))
+	_house_door = Vector2.ZERO
+
+
+## Пока ночь не доиграна, у дома во дворе не поступок, а дверь, в которую входят.
+func _place_house_door() -> void:
+	_house_door = Vector2.ZERO
+	if _story == null or not _in_act2() or _story.flags.has("morning_done"):
+		return
+	_house_door = grid.center(grid.nearest_free(grid.cell_of(untile(Vector2(-2500.0, 2478.0)))))
 
 
 ## Every building that has an interior gets a door to walk through.
@@ -1324,32 +1400,70 @@ func _enter(kind: String, from_tile: Vector2, index := 0) -> void:
 	_hud.hide_prompt()
 	_path.clear()
 	_goal = {}
-	var step_in := func() -> void:
-		_inside = kind
-		_room = room
-		_people_sorted = false       # the player left the scenery: the order is stale
-		if (room["node"] as Node2D).get_parent() == null:
-			_room_layer.add_child(room["node"])
-		if _player.get_parent() != null:
-			_player.get_parent().remove_child(_player)
-			(room["node"] as Node2D).add_child(_player)
-		grid = room["grid"]
-		_place_actor(_player, room["spawn"])
-		_player.face(Vector2(1, 1))
-		var box: Rect2 = room["bounds"]
-		_camera.limit_left = int(box.position.x)
-		_camera.limit_top = int(box.position.y)
-		_camera.limit_right = int(box.position.x + box.size.x)
-		_camera.limit_bottom = int(box.position.y + box.size.y)
-		_camera.position = _player.position + CAMERA_LIFT
-		_camera.zoom = Vector2(ZOOM, ZOOM)
+	var step_in := _step_into.bind(room)
 	var done := func() -> void:
 		_hud.banner(String(room["name"]), "внутри")
 	_hud.fade(step_in, done)
 
 
+## Ставит Валерку внутрь комнаты: комната показывает себя, ходить по ней можно.
+func _step_into(room: Dictionary) -> void:
+	_inside = String(room["kind"])
+	_room = room
+	_people_sorted = false           # the player left the scenery: the order is stale
+	if (room["node"] as Node2D).get_parent() == null:
+		_room_layer.add_child(room["node"])
+	if _player.get_parent() != null:
+		_player.get_parent().remove_child(_player)
+		(room["node"] as Node2D).add_child(_player)
+	grid = room["grid"]
+	_place_actor(_player, room["spawn"])
+	_player.face(Vector2(1, 1))
+	var box: Rect2 = room["bounds"]
+	_camera.limit_left = int(box.position.x)
+	_camera.limit_top = int(box.position.y)
+	_camera.limit_right = int(box.position.x + box.size.x)
+	_camera.limit_bottom = int(box.position.y + box.size.y)
+	_camera.position = _player.position + CAMERA_LIFT
+	_camera.zoom = Vector2(ZOOM, ZOOM)
+	_room_scene(String(room["kind"]))
+	_quiet_enter(room)
+
+
+## Дверь внутри комнаты: из сеней в горницу, из горницы в детскую.
+func _walk_room(to: String) -> void:
+	if _hud.in_dialogue() or not Rooms.LAYOUTS.has(to):
+		return
+	var next: Dictionary = _rooms.room(to, 0)
+	_hud.hide_prompt()
+	_path.clear()
+	_goal = {}
+	var step_in := _step_into.bind(next)
+	var done := func() -> void:
+		_hud.banner(String(next["name"]), "внутри")
+	_hud.fade(step_in, done)
+
+
+## Первый вход в комнату дома — это сцена второй главы.
+func _room_scene(kind: String) -> void:
+	if _story == null or not _story.flags.has("act2") or _scenes_off or _cut == null:
+		return
+	if not _story.flags.has("act2") or _story.flags.has("ending"):
+		return
+	var id := "room_" + kind
+	if _story.flags.has(id + "_seen") or not Act2Scenes.SCENES.has(id):
+		return
+	_story.flags[id + "_seen"] = true
+	_scene_next = id
+	_scene_wait = 0.7
+
+
 func _leave_room() -> void:
 	if _inside == "" or _hud.in_dialogue():
+		return
+	var inside_to := String(_room.get("exit_to", ""))
+	if inside_to != "":
+		_walk_room(inside_to)
 		return
 	_hud.hide_prompt()
 	_path.clear()
@@ -1357,6 +1471,7 @@ func _leave_room() -> void:
 	var step_out := func() -> void:
 		_inside = ""
 		_room = {}
+		_quiet_leave()
 		_people_sorted = false       # he came back in, at the end of the children
 		if _player.get_parent() != null:
 			_player.get_parent().remove_child(_player)
@@ -1376,6 +1491,10 @@ func _leave_room() -> void:
 
 ## A drawer or a note inside the room.
 func _use_spot(spot: Dictionary) -> void:
+	var cid := String(spot.get("clue", ""))
+	if cid != "" and not cid in _story.found and Story.CLUES_HOUSE.has(cid):
+		_take_room_clue(spot, cid)
+		return
 	spot["taken"] = true
 	_player.face(iso(spot["at"]) - _player.position + Vector2(0, -1))
 	_goal = {}
@@ -1393,6 +1512,25 @@ func _use_spot(spot: Dictionary) -> void:
 		_story.note(_day.day, _day.clock_text(), "%s: %s." % [label, _spot_text(String(_room.get("kind", "")))])
 		_hud.open_dialogue([["valerka", "Валерка", _spot_text(String(_room.get("kind", ""))), "worry"]])
 	_after_dialogue = func() -> void: _save()
+
+
+## Улика, которая лежит в вещи: подошёл, осмотрел — записал. Документ ещё и
+## открывается страницей в дневнике.
+func _take_room_clue(spot: Dictionary, id: String) -> void:
+	spot["taken"] = true
+	_player.face(iso(spot["at"]) - _player.position + Vector2(0, -1))
+	_goal = {}
+	_hud.open_dialogue(_story.clue_lines(id, true))
+	_story.found.append(id)
+	var data: Dictionary = Story.clue(id)
+	_story.note(_day.day, _day.clock_text(), String(data["note"]))
+	var doc := String(data.get("doc", ""))
+	_after_dialogue = func() -> void:
+		var tally := _act_clues()
+		_hud.banner("Улика %d из %d" % [int(tally[0]), int(tally[1])], String(data["title"]))
+		_save()
+		if doc != "":
+			_read_doc(doc)
 
 
 func _spot_text(kind: String) -> String:
@@ -1417,6 +1555,22 @@ func _spot_text(kind: String) -> String:
 
 ## Раз в кадр: не пора ли играть сцену первого акта. Сцены ждут, пока игрок
 ## свободен, — они не выдёргивают его из разговора или из комнаты.
+## Ночь за рекой: с этого места первый акт кончился, а второй ещё не доигран.
+## Улика первого акта, которая во второй главе уже не улика, а само место.
+func _clue_here(id: String) -> bool:
+	if _story == null:
+		return false
+	if Story.CLUES_HOUSE.has(id):
+		return _in_act2() and not _story.flags.has("morning_done")
+	if id == "house":
+		return not _story.flags.has("act2")
+	return true
+
+
+func _in_act2() -> bool:
+	return _story != null and _story.flags.has("act2") and not _story.flags.has("ending")
+
+
 func _tick_act() -> void:
 	if _scenes_off or _menu_open() or _act1 == null or _cut == null or _cut.active or _asleep \
 			or _hud.title_open():
@@ -1424,7 +1578,8 @@ func _tick_act() -> void:
 	if _hud.in_dialogue() or _hud.journal_open() or _hud.map_open() or _inside != "":
 		return
 	var minutes := int(_day.minutes)
-	var next: String = _act1.tick(_story, _day.day, minutes, _night)
+	var act: RefCounted = _act2 if _story.flags.has("act2") else _act1
+	var next: String = act.tick(_story, _day.day, minutes, _night)
 	if next == "":
 		return
 	_play_scene(next)
@@ -1432,6 +1587,8 @@ func _tick_act() -> void:
 
 func _play_scene(id: String) -> void:
 	var scenes: Dictionary = Act1Scenes.SCENES
+	if Act2Scenes.SCENES.has(id):
+		scenes = Act2Scenes.SCENES
 	if not scenes.has(id):
 		return
 	_beat = id
@@ -1473,9 +1630,134 @@ func _on_scene_done() -> void:
 		"finale":
 			_story.flags["act1_done"] = true
 			_story.note(_day.day, _day.clock_text(), "Я не позвал его. Он сказал, что умеет ждать. Свет зажёгся в Лёвкиной палате.")
-			_hud.banner("Конец первой главы", "Дальше — вторая смена")
-			_save()
+			_start_act2()
+		"crossing":
+			_after_act2("crossing_done", "Лодка, три правила и весло, которым зацепило что-то мягкое. Я на том берегу.")
+			_place_actor(_player, grid.center(grid.nearest_free(grid.cell_of(untile(Vector2(-2520.0, 2620.0))))))
+		"yard":
+			_after_act2("yard_done", "Двор: свет в одном окне, детские следы без пыли, канистра керосина у сарая.")
+		"room_seni":
+			_only_note("Сени: поленница сложена заново, дверь в горницу настежь. Топить здесь давно нечем.")
+		"room_candle":
+			_only_note("Горница: на столе тетрадь. Два списка в две даты, один почерк — сорок третий год и этот июнь.")
+		"room_nursery":
+			_only_note("Детская: четыре заправленные койки и письмо воспитательницы. «Кто позовёт по имени — того и впустит».")
+		"room_cellar":
+			_only_note("Подвал: фотография сорок третьего, детский ботинок и дверь, забитая с той стороны.")
+		"room_attic":
+			_only_note("Чердак: мальчик спиной к окну повторял мои движения. Дом — это стекло, а я — с одной стороны.")
+			_dawn_if_walked()
+		"morning":
+			_after_act2("morning_done", "Три вещи во дворе на рассвете: дверь, окно и канистра. Одно из трёх — сейчас.")
+			_place_endings()
+		"ep_leave", "ep_name", "ep_burn":
+			_finish_act2()
+		"ep_none":
+			_finish_none()
 	_beat = ""
+
+
+## Первый акт кончился — начинается вторая глава: та же ночь, другой берег.
+func _start_act2() -> void:
+	_story.flags["act2"] = _day.day
+	_day.minutes = float(22 * 60 + 45)
+	if _inside != "":
+		_leave_room()
+	var pier := Vector2(610.0, 1640.0)
+	var tile: Vector2 = grid.center(grid.nearest_free(grid.cell_of(untile(pier))))
+	_place_actor(_player, tile)
+	_hud.banner("Глава вторая", "Дом за рекой")
+	_story.note(_day.day, _day.clock_text(), "Смена кончилась, а я всё равно пошёл к пристани. Лодка была на месте.")
+	_place_endings()
+	_save()
+
+
+## Поступок на рассвете: не меню, а вещь, к которой подошёл.
+func _do_ending(id: String) -> void:
+	if _hud.in_dialogue() or _cut.active:
+		return
+	if id == "none":
+		_end_without_choice()
+		return
+	if not Act2.ENDINGS.has(id):
+		return
+	_player.face(iso(_ending_spots[id]) - _player.position + Vector2(0, -1))
+	if not _act2.ending_open(_story, id):
+		_hud.open_dialogue([["valerka", "Валерка", String(_act2.ending_blocked(_story, id)), "worry"]])
+		return
+	_story.flags["ending"] = id
+	_ending = id
+	var lines: Array = (Act2.ENDINGS[id] as Dictionary)["lines"]
+	_hud.open_dialogue(lines)
+	_after_dialogue = func() -> void:
+		_play_scene(String(Act2Scenes.EPILOGUES[id]))
+
+
+## Уехать, ничего не тронув. Не концовка: в дневник идёт запись о том, что
+## поступка не было, а флага "ending" так и не появляется.
+func _end_without_choice() -> void:
+	if _story.flags.has("act2_done"):
+		return
+	if _ending_spots.has("none"):
+		_player.face(iso(_ending_spots["none"]) - _player.position + Vector2(0, -1))
+	_hud.open_dialogue([
+		["valerka", "Валерка", "Я не буду ничего трогать. Меня сюда не звали — и я не позову.", "worry"],
+		["valerka", "Валерка", "Лодка на месте. Обратно тем же путём, что и пришёл.", "base"]])
+	_after_dialogue = func() -> void:
+		_play_scene("ep_none")
+
+
+## Сцена «уехал, не выбрав» доиграна: запись, титул, сохранение.
+func _finish_none() -> void:
+	if _story.flags.has("act2_done"):
+		return
+	_story.flags["act2_done"] = true
+	_story.flags["ending_none"] = true
+	_story.note(_day.day, _day.clock_text(), String(Act2.NOBODY["note"]))
+	_hud.banner("Конец", String(Act2.NOBODY["title"]))
+	_save()
+
+
+## Эпилог доигран: запись, титул главы, сохранение.
+func _finish_act2() -> void:
+	var ending: String = _ending
+	if not Act2.ENDINGS.has(ending):
+		return
+	var data: Dictionary = Act2.ENDINGS[ending]
+	_story.flags["act2_done"] = true
+	_story.note(_day.day, _day.clock_text(), String(data["note"]))
+	_hud.banner("Конец", String(data["title"]))
+	_ending = ""
+	_save()
+
+
+## Запись в дневник и сохранение — без флага: флаг уже поставил конец сцены.
+func _only_note(text: String) -> void:
+	_story.note(_day.day, _day.clock_text(), text)
+	_save()
+
+
+## Дом обойдён весь — значит, ночь кончилась: за окнами сереет.
+func _dawn_if_walked() -> void:
+	for kind: String in Act2.ROOM_SCENES:
+		if not _story.flags.has("room_" + kind + "_seen"):
+			return
+	_day.day += 1
+	_day.minutes = float(7 * 60 + 10)
+	_story.note(_day.day, _day.clock_text(), "Светает. Ночь кончилась так, как кончается всё в этом доме: без объявления.")
+	_save()
+
+
+## Сцена второго акта закончилась: запись в дневник, флаг, сохранение.
+func _after_act2(flag: String, note: String) -> void:
+	_pass(flag)
+	_story.note(_day.day, _day.clock_text(), note)
+	_save()
+
+
+## Просто отметить, что шаг пройден, — без записи в дневник.
+func _pass(flag: String) -> void:
+	_story.flags[flag] = true
 
 
 func _is_busy() -> bool:
@@ -1523,7 +1805,8 @@ func _process(delta: float) -> void:
 			get_tree().quit()
 	delta = minf(delta, 0.05)
 	_time += delta
-	if not _is_busy():       # the clock stands still while something is being read
+	# в ночь за рекой часы стоят: у этой ночи своё время, и его двигают сцены
+	if not _is_busy() and not _in_act2():
 		for entry: Array in _day.advance(delta):
 			_announce(entry)
 	if _alife.expelled and not _expelled:
@@ -1539,6 +1822,13 @@ func _process(delta: float) -> void:
 		_set_mode(_mode_now())
 	_apply_light()
 	_update_weather(delta)
+	if _scene_next != "":
+		if not _is_busy() and _cut != null and not _cut.active:
+			_scene_wait -= delta
+			if _scene_wait <= 0.0:
+				var room_scene := _scene_next
+				_scene_next = ""
+				_play_scene(room_scene)
 	_tick_act()
 
 	if _wander > 0.0:                           # dev: an aimless walk, to shake the camp out
@@ -1578,6 +1868,15 @@ func _process(delta: float) -> void:
 	_mark("_player")
 	_prof_t0 = Time.get_ticks_usec() if _prof else 0
 	_move_npcs(delta)
+	if _quiet != null:
+		_quiet.tick(delta, _player)
+		if _dev_quiet:
+			_quiet_log += delta
+			if _quiet_log >= 1.0:
+				_quiet_log = 0.0
+				print("quiet: %s at %s, %.2f tiles from the player, alpha %.2f"
+						% [_quiet.state(), str(_quiet.actor.tile.round()),
+							_quiet.actor.tile.distance_to(_player.tile), _quiet.modulate.a])
 	_mark("_move_npcs")
 	_prof_t0 = Time.get_ticks_usec() if _prof else 0
 	_sort_people()
@@ -1606,7 +1905,13 @@ func _process(delta: float) -> void:
 			_sound.step(_ground_kind(_player.position), _player.position,
 					3.0 if _player.running_now else -3.0, 1.08 if _player.running_now else 1.0)
 		_last_step = step
+	_sound.house(_inside, _day.darkness())
 	_sound.mood(_day.darkness(), _player.is_walking())
+	if _dev_house:
+		_house_tick -= delta
+		if _house_tick <= 0.0:
+			_house_tick = 1.0
+			print("%s  camp inside='%s'" % [_sound.debug_house(), _inside])
 	if _walk_debug:
 		_walk_debug.focus = _player.position
 	_prof_t0 = Time.get_ticks_usec() if _prof else 0
@@ -1633,7 +1938,7 @@ func _process(delta: float) -> void:
 	if clock != _hud_stamp:
 		_hud_stamp = clock
 		_hud.set_clock(_day.day, _day.clock_text(), _day.activity(),
-				"улики %d из %d" % [_story.clue_count(), Story.CLUES.size()])
+				"улики %d из %d" % [int(_act_clues()[0]), int(_act_clues()[1])])
 	_hud.set_torch(_day.darkness() > 0.2 or _torch_on(), _torch_on())
 	if _persist and not _is_busy():
 		_save_in -= delta
@@ -1869,7 +2174,8 @@ func _update_sparkles() -> void:
 		return
 	var near := PackedVector2Array()
 	for id: String in _spots:
-		if not id in _story.found and _story.ready_for(id, _night) and _player.tile.distance_to(_spots[id]) < 9.0:
+		if _clue_here(id) and not id in _story.found and _story.ready_for(id, _night) \
+				and _player.tile.distance_to(_spots[id]) < 9.0:
 			near.append(_spot_at.get(id, iso(_spots[id])) + Vector2(0, -18))
 	_sparkles.points = near
 
@@ -1922,6 +2228,8 @@ func _rounds_cached(npc: Dictionary) -> Array:
 
 
 func _rounds(npc: Dictionary) -> Array:
+	if npc.get("keeper", false):
+		return npc["route"]                 # она никуда не ходит: её место — башня
 	var id: String = npc["id"]
 	var changed: bool = _alife != null and _alife.is_infected(id)
 	if changed and _mode == NIGHT:            # they go down to the water instead of bed
@@ -1960,7 +2268,7 @@ func _reset_npcs() -> void:
 		var route := _rounds(npc)
 		var start := Vector2(route[0][0], route[0][1])
 		_place_actor(npc["node"], grid.center(grid.nearest_free(grid.cell_of(start))))
-		npc["hidden"] = _night and route.size() == 1
+		npc["hidden"] = _night and route.size() == 1 and not npc.get("keeper", false)
 		npc["node"].visible = not npc["hidden"]
 		npc["leg"] = 0
 		npc["wait"] = float(route[0][2])
@@ -1988,7 +2296,7 @@ func _in_sight(a: Vector2, b: Vector2) -> bool:
 
 ## After lights out the counsellor sends home whoever he notices.
 func _night_watch(delta: float) -> void:
-	if not _night or _hud.in_dialogue() or _inside != "":
+	if not _night or _hud.in_dialogue() or _inside != "" or _in_act2():
 		return
 	_grace -= delta
 	var igor := _npc("igor")
@@ -2218,6 +2526,7 @@ func _start(fresh: bool) -> void:
 	_hud.close_title()
 	if _story.journal.is_empty():
 		_story.note(_day.day, _day.clock_text(), "После ужина вышел пройтись по лагерю.")
+	_place_endings()                        # act 2 may already be on from a dev flag
 	_save()
 
 
@@ -2233,8 +2542,10 @@ func _reset_shift() -> void:
 	_story = Story.new()
 	_alife = Alife.new()
 	_act1 = Act1.new()
+	_act2 = Act2.new()
 	_day = Daytime.new()
 	_hud.act = _act1
+	_hud.acts = [_act1, _act2]
 	_hud.alife = _alife
 	_visited = {}
 	_torch_mode = -1
@@ -2416,6 +2727,8 @@ func _walk_to(world: Vector2, run: bool) -> void:
 			_path = _route(_player.tile, node.tile + Vector2(0.6, 0.6))
 			return
 	for id: String in _spots:
+		if not _clue_here(id):
+			continue
 		var where: Vector2 = _spot_at.get(id, iso(_spots[id]))
 		if not id in _story.found and world.distance_to(where + Vector2(0, -12)) < 30.0:
 			_goal = {"kind": "clue", "ref": id}
@@ -2426,6 +2739,36 @@ func _walk_to(world: Vector2, run: bool) -> void:
 	if not _path.is_empty():
 		_marker.position = iso(_path[_path.size() - 1])
 		_marker_life = 1.6
+
+
+## Тихий заходит в комнату вместе с Валеркой: дом даёт ему сетку ходьбы.
+func _quiet_enter(room: Dictionary) -> void:
+	var kind := String(room.get("kind", ""))
+	var want: bool = _story != null and _story.flags.has("act2") \
+			and not _story.flags.has("ending") and kind in HOUSE_ROOMS
+	if not want:
+		return
+	if _quiet == null:
+		_quiet = Quiet.new()
+		_quiet.name = "quiet"
+		_quiet.camp = self
+		_quiet.setup(figure_meta["tihiy"], _soft_shadow())
+	if _quiet.get_parent() != null:
+		(_quiet.get_parent() as Node).remove_child(_quiet)
+	(room["node"] as Node2D).add_child(_quiet)
+	_quiet.enter(room, _player.tile)
+
+
+func _quiet_leave() -> void:
+	if _quiet != null:
+		_quiet.leave()
+
+
+func _soft_shadow() -> Texture2D:
+	if _shadow_soft == null:
+		_shadow_soft = _radial([0.0, 0.6, 1.0],
+				[Color.WHITE, Color(1, 1, 1, 0.75), Color(1, 1, 1, 0)], 1.0)
+	return _shadow_soft
 
 
 func _move_npcs(delta: float) -> void:
@@ -2447,7 +2790,7 @@ func _move_npcs(delta: float) -> void:
 		elif npc["wait"] > 0.0:
 			npc["wait"] -= delta
 		elif (npc["path"] as Array).is_empty():
-			if _night and route.size() == 1 and int(npc["leg"]) == 0:
+			if _night and route.size() == 1 and int(npc["leg"]) == 0 and not npc.get("keeper", false):
 				npc["hidden"] = true          # gone indoors
 				actor.visible = false
 				continue
@@ -2505,7 +2848,19 @@ func _target() -> Dictionary:
 	var npc := _nearest_npc()
 	var best := {} if npc.is_empty() else {"kind": "npc", "ref": npc}
 	var best_d: float = INF if npc.is_empty() else _player.tile.distance_to(npc["node"].tile)
+	if _house_door != Vector2.ZERO:
+		var hd: float = _player.tile.distance_to(_house_door)
+		if hd < SEARCH_RANGE and hd < best_d:
+			best = {"kind": "house_door"}
+			best_d = hd
+	for id: String in _ending_spots:
+		var d: float = _player.tile.distance_to(_ending_spots[id])
+		if d < SEARCH_RANGE and d < best_d:
+			best = {"kind": "ending", "ref": id}
+			best_d = d
 	for id: String in _spots:
+		if not _clue_here(id):
+			continue
 		var d: float = _player.tile.distance_to(_spots[id])
 		if not id in _story.found and d < SEARCH_RANGE and d < best_d:
 			best = {"kind": "clue", "ref": id}
@@ -2520,6 +2875,11 @@ func _target() -> Dictionary:
 			if d < SPOT_REACH and d < best_d:
 				best = {"kind": "spot", "ref": spot}
 				best_d = d
+		for door: Dictionary in (_room.get("doors", []) as Array):
+			var dd: float = _player.tile.distance_to(door["at"] as Vector2)
+			if dd < 1.6 and dd < best_d:
+				best = {"kind": "room_door", "ref": door}
+				best_d = dd
 		var ex: float = _player.tile.distance_to(_room["exit"])
 		if ex < 1.5 and ex < best_d:
 			best = {"kind": "exit"}
@@ -2554,10 +2914,16 @@ func _do(target: Dictionary) -> void:
 			_enter(String(target["ref"]["room"]), _player.tile, int(target["ref"].get("index", 0)))
 		"exit":
 			_leave_room()
+		"room_door":
+			_walk_room(String(target["ref"]["to"]))
+		"house_door":
+			_enter("seni", _player.tile)
 		"spot":
 			_use_spot(target["ref"])
 		"bed":
 			_go_to_sleep("Лёг спать.")
+		"ending":
+			_do_ending(String(target["ref"]))
 
 
 func _talk(npc: Dictionary) -> void:
@@ -2573,6 +2939,10 @@ func _talk(npc: Dictionary) -> void:
 		if _night:
 			_disturbed = true
 		_hud.open_dialogue(_alife.infected_line(id))
+		return
+	if id == "smotr":
+		_hud.open_dialogue(_story.keeper_talk(_day.day))
+		_save()
 		return
 	var lines: Array = _story.special_talk(id, _day.day)
 	var count := int(_story.talks.get(id, 0))
@@ -2620,6 +2990,19 @@ func _alone() -> bool:
 	return true
 
 
+## Сколько улик найдено в текущей главе и сколько их в ней всего.
+func _act_clues() -> Array:
+	var act := 2 if _story.flags.has("act2") else 1
+	return [_story.clue_found(act), Story.clue_total(act)]
+
+
+## Документ читают страницами в дневнике, а не строкой в диалоге.
+func _read_doc(id: String) -> void:
+	_hud.close_map()
+	_hud.open_journal(_story, _day)
+	_hud.journal_doc(id)
+
+
 func _search(id: String) -> void:
 	var night := _night
 	var counts: bool = _story.ready_for(id, night)
@@ -2630,15 +3013,11 @@ func _search(id: String) -> void:
 	_story.found.append(id)
 	if night:
 		_disturbed = true
-	var spot: Dictionary = Story.CLUES[id]
-	_story.note(_day.day, _day.clock_text(), spot["note"])
-	var number: int = _story.clue_count()
+	var spot: Dictionary = Story.clue(id)
+	_story.note(_day.day, _day.clock_text(), String(spot["note"]))
 	_after_dialogue = func() -> void:
-		if id == "house":
-			_story.flags["finale"] = true
-			_hud.banner("Конец первой главы", "продолжение следует...")
-		else:
-			_hud.banner("Улика %d из %d" % [number, Story.CLUES.size()], spot["title"])
+		var tally := _act_clues()
+		_hud.banner("Улика %d из %d" % [int(tally[0]), int(tally[1])], String(spot["title"]))
 		_save()
 
 
@@ -2659,6 +3038,12 @@ func _update_prompt() -> void:
 	elif target["kind"] == "exit":
 		at = iso(_room["exit"]) + Vector2(0, -20)
 		text = "E — выйти на улицу"
+	elif target["kind"] == "room_door":
+		at = iso(target["ref"]["at"] as Vector2) + Vector2(0, -46)
+		text = "E — " + String(target["ref"]["label"])
+	elif target["kind"] == "house_door":
+		at = iso(_house_door) + Vector2(0, -30)
+		text = "E — войти в дом"
 	elif target["kind"] == "spot":
 		# the label hangs over the piece itself, just above its drawn height
 		var piece: Dictionary = target["ref"]
@@ -2668,6 +3053,12 @@ func _update_prompt() -> void:
 	elif target["kind"] == "drawer":
 		at = iso(target["ref"]["at"]) + Vector2(0, -26)
 		text = "E — заглянуть в палату"
+	elif target["kind"] == "ending":
+		var where: Vector2 = iso(_ending_spots[target["ref"]])
+		at = where + Vector2(0, -34)
+		var label: String = String(Act2.NOBODY["label"]) if target["ref"] == "none" \
+				else String(Act2.ACTIONS[target["ref"]]["label"])
+		text = "E — " + label
 	elif target["kind"] == "clue":
 		var where: Vector2 = _spot_at.get(target["ref"], iso(_spots[target["ref"]]))
 		at = where + Vector2(0, -34)
@@ -3046,6 +3437,54 @@ func _report_perf() -> void:
 			print("  %-14s %6.1f ms/frame" % [n, float(_prof_acc[n]) / 1000.0 / maxf(1.0, float(_perf_frames))])
 
 
+## Баланс поиска: сколько идти от входа в комнату до каждой вещи в ней и от
+## крыльца до каждой вещи во дворе. Печатается по `--balance` в любом прогоне.
+func balance_report() -> String:
+	var out := "balance:"
+	var total := 0.0
+	var worst := 0.0
+	var worst_name := ""
+	for kind: String in Rooms.HOUSE:
+		var room: Dictionary = _rooms.room(kind, 0)
+		var spawn: Vector2 = room["spawn"]
+		var grid_room = room["grid"]
+		var walked := 0.0
+		var lines: Array = []
+		for spot: Dictionary in room["spots"]:
+			var cid := String(spot.get("clue", ""))
+			if cid == "":
+				continue
+			var near: Vector2 = spot["near"]
+			var steps: PackedVector2Array = grid_room.path(spawn, near)
+			var walk := spawn.distance_to(near)
+			if steps.size() >= 1:
+				walk = spawn.distance_to(steps[0]) + near.distance_to(steps[steps.size() - 1])
+				for i in range(1, steps.size()):
+					walk += steps[i - 1].distance_to(steps[i])
+			walked += walk
+			lines.append("  %-8s %-14s %-22s %5.1f tiles" % [kind, cid, String(spot["label"]), walk])
+			if walk > worst:
+				worst = walk
+				worst_name = "%s / %s" % [kind, cid]
+		out += "\n" + "\n".join(lines)
+		out += "\n  %-8s — %d things, %.1f tiles of walking" % [kind, lines.size(), walked]
+		total += walked
+	# двор: от крыльца до каждой уличной улики
+	for id: String in Story.CLUES_HOUSE:
+		var data: Dictionary = Story.CLUES_HOUSE[id]
+		if not data.has("at") or not _spots.has(id):
+			continue
+		var at: Vector2 = _spots[id]
+		var d: float = at.distance_to(_house_door) if _house_door != Vector2.ZERO else 0.0
+		out += "\n  %-8s %-14s %-22s %5.1f tiles" % ["yard", id, "от крыльца", d]
+		if d > worst:
+			worst = d
+			worst_name = "yard / " + id
+	out += "\n  all rooms: %.1f tiles of walking; the farthest thing is %s, %.1f tiles" \
+			% [total, worst_name, worst]
+	return out
+
+
 ## `-- --shot file.png [--at x,y] [--goto x,y] [--keys W,D] [--wait s] [--talk id]
 ## [--map] [--savemap map.png] [--title] [--zoom z] [--time h:mm] [--day n]
 ## [--spot clue] [--found a,b] [--act] [--next n] [--journal tab] [--npc id,x,y]
@@ -3070,6 +3509,40 @@ func _scripted_shot(args: PackedStringArray) -> void:
 		_day.minutes = clock[0].to_float() * 60.0 + clock[1].to_float()
 		_reset_npcs()
 		_grace = 0.0
+	if args.has("--act2"):                     # dev: straight into the night across the river
+		_story.flags["act1_done"] = true
+		_story.flags["act2"] = 2
+		_day.day = 2
+		_day.minutes = float(22 * 60 + 45)
+		_place_actor(_player, place.call("-2450,2560"))
+		_place_endings()                       # во дворе — дверь в дом, а не поступок
+		_reset_npcs()
+	if args.has("--yard"):                    # dev: across the river, the house is waiting
+		_story.flags["intro_done"] = true
+		_story.flags["act1_done"] = true
+		_story.flags["act2"] = 2
+		_story.flags["crossing_done"] = true
+		_story.flags["yard_done"] = true
+		_day.day = 2
+		_day.minutes = float(22 * 60 + 45)
+		_place_actor(_player, place.call("-2450,2560"))
+		_place_endings()                       # во дворе — дверь в дом, а не поступок
+		_reset_npcs()
+	if args.has("--coldone"):                  # dev: the night is over, the yard is on the player
+		_story.flags["intro_done"] = true
+		_story.flags["act1_done"] = true
+		_story.flags["act2"] = 2
+		_story.flags["crossing_done"] = true
+		_story.flags["yard_done"] = true
+		_story.flags["hall_done"] = true
+		_story.flags["candle_done"] = true
+		_story.flags["nursery_done"] = true
+		_story.flags["cellar_done"] = true
+		_story.flags["attic_done"] = true
+		_story.flags["morning_done"] = true
+		_day.day = 3
+		_day.minutes = float(7 * 60 + 20)
+		_place_endings()
 	if args.has("--seen"):
 		for area: Dictionary in layout["areas"]:
 			_visited[area["name"]] = true
@@ -3078,11 +3551,13 @@ func _scripted_shot(args: PackedStringArray) -> void:
 	if value.call("--at"):
 		_place_actor(_player, place.call(value.call("--at")))
 	for id: String in String(value.call("--found")).split(",", false):
-		if not Story.CLUES.has(id):        # a typo on the command line is not a crash
+		if not Story.all_clues().has(id):  # a typo on the command line is not a crash
 			push_warning("--found: no such clue '%s'" % id)
 			continue
 		_story.found.append(id)
-		_story.note(_day.day, _day.clock_text(), Story.CLUES[id]["note"])
+		_story.note(_day.day, _day.clock_text(), String(Story.clue(id)["note"]))
+	for flag: String in String(value.call("--flags")).split(",", false):
+		_story.flags[flag] = true          # dev: открыть разговор, который ещё не открыт
 	if value.call("--spot") and _spots.has(value.call("--spot")):
 		_place_actor(_player, _spots[value.call("--spot")] + Vector2(0.7, 0.5))
 	if value.call("--npc"):
@@ -3141,6 +3616,9 @@ func _scripted_shot(args: PackedStringArray) -> void:
 			_place_actor(_player, (room["origin"] as Vector2)
 					+ Vector2(parts[0].to_float(), parts[1].to_float()))
 		_camera.position = _player.position + CAMERA_LIFT
+		_quiet_enter(room)
+	if args.has("--balance"):
+		print(balance_report())
 	if value.call("--zoom"):
 		_zoom_level = String(value.call("--zoom")).to_float()
 	_zoom_level = clampf(_zoom_level, ZOOM_RANGE.x, ZOOM_RANGE.y)
@@ -3164,6 +3642,9 @@ func _scripted_shot(args: PackedStringArray) -> void:
 	if value.call("--click"):
 		var p: PackedStringArray = String(value.call("--click")).split(",")
 		_walk_to(Vector2(p[0].to_float(), p[1].to_float()), false)
+	if value.call("--keys") and _hud.in_dialogue():
+		_hud.advance()                         # dev: a place line is not what the key was for
+		await get_tree().process_frame
 	for letter in String(value.call("--keys")).split(",", false):
 		var press := InputEventKey.new()
 		press.physical_keycode = OS.find_keycode_from_string(letter)
@@ -3183,10 +3664,17 @@ func _scripted_shot(args: PackedStringArray) -> void:
 		for k in 3:
 			await get_tree().process_frame
 	if value.call("--journal"):
+		if _hud.in_dialogue():                 # dev: the yard greets you with a line
+			_hud.advance()
 		_toggle_journal()
 		_hud.journal_turn(String(value.call("--journal")).to_int())
 		if value.call("--card"):
 			_hud.journal_card(String(value.call("--card")))
+	if value.call("--doc"):                    # the notebook open on a document page
+		if _hud.in_dialogue():                 # dev: the yard greets you with a line
+			_hud.advance()
+		_toggle_journal()
+		_hud.journal_doc(String(value.call("--doc")))
 	if value.call("--plan"):                   # the notebook open on a plan of a house
 		_toggle_journal()
 		_hud.journal_room(String(value.call("--plan")))
@@ -3226,6 +3714,9 @@ func _scripted_shot(args: PackedStringArray) -> void:
 		_menu.open_main()
 		_menu.key(_key_event(KEY_ESCAPE))
 		print("menu after esc: ", _menu.mode, " open ", _menu.is_open())
+	if value.call("--play"):                  # dev: start a scene and keep the window for the shot
+		_play_scene(value.call("--play"))
+	_place_endings()        # the flags above may have moved the night on; the yard follows
 	var wait: String = value.call("--wait")
 	await get_tree().create_timer(wait.to_float() if wait else 1.5).timeout
 	# the headless server never draws a frame, so frame_post_draw would never come:
@@ -3235,6 +3726,8 @@ func _scripted_shot(args: PackedStringArray) -> void:
 		get_viewport().get_texture().get_image().save_png(value.call("--shot"))
 		if value.call("--savemap"):        # the map fills the screen, so the screen is the map
 			get_viewport().get_texture().get_image().save_png(value.call("--savemap"))
+	print("camera ", _camera.position, " zoom ", _camera.zoom, " limits ", _camera.limit_left, ",", _camera.limit_top,
+			",", _camera.limit_right, ",", _camera.limit_bottom, " cut ", _cut.active, " held ", _cut.cam_held, " target ", _cut.cam_target, " beat ", _beat)
 	print("player at ", _player.position, " moved ", _player.position - from, " fps ", Engine.get_frames_per_second(),
 			" wear peak ", snappedf(_wear_peak, 0.01))
 	if args.has("--save"):

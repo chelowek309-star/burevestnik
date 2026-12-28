@@ -28,6 +28,11 @@ const VOL_STEP := -23.0
 const VOL_CREAK := -32.0
 const VOL_VOICE := -31.0
 const VOL_RAIN := -22.0
+# Дом за рекой: у него свой голос, и он тише лагеря — в пустой комнате слышно
+# собственное дыхание, а не ветер.
+const VOL_ROOM := -26.0          # гул пустой комнаты и оседающее дерево
+const VOL_RAFTERS := -29.0       # ветер в стропилах чердака
+const VOL_CANDLE := -40.0        # свеча и керосинка
 
 var _steps := {}                 # kind -> [AudioStreamWAV]
 var _voices := {}                # figure id -> AudioStreamWAV
@@ -35,6 +40,11 @@ var _wind: AudioStreamPlayer
 var _rain: AudioStreamPlayer
 var _thunder: AudioStreamPlayer
 var _night: AudioStreamPlayer
+var _room: AudioStreamPlayer
+var _rafters: AudioStreamPlayer
+var _candle: AudioStreamPlayer
+var _house_want := {"room": -80.0, "rafters": -80.0, "candle": -80.0}
+var _house_kind := ""            # в какой комнате он сейчас (для --housedebug)
 var _fire: Array[AudioStreamPlayer2D] = []
 var _water: Array[AudioStreamPlayer2D] = []
 var _horn: Array[AudioStreamPlayer2D] = []
@@ -66,6 +76,9 @@ func _ready() -> void:
 	_thunder = _looper("thunder", VOL_RAIN)
 	_thunder.stream.loop_mode = AudioStreamWAV.LOOP_DISABLED
 	_night = _looper("night", VOL_NIGHT)
+	_room = _looper("room", -80.0)
+	_rafters = _looper("rafters", -80.0)
+	_candle = _looper("candle", -80.0)
 	for i in POOL:
 		var p := AudioStreamPlayer2D.new()
 		p.bus = BUS_VOICES
@@ -152,6 +165,9 @@ func begin(fires: Array, river: Array, horns: Array) -> void:
 		_horn.append(p)
 	_wind.play()
 	_night.play()
+	_room.play()
+	_rafters.play()
+	_candle.play()
 	_rain.play()
 	_thunder.play()
 	_thunder.stop()
@@ -160,6 +176,32 @@ func begin(fires: Array, river: Array, horns: Array) -> void:
 				", fires ", _fire.size(), ", water ", _water.size(), ", horns ", _horn.size(),
 				", wind ", _wind.stream != null, " night ", _night.stream != null)
 	_night.volume_db = VOL_NIGHT
+
+
+## Дом за рекой. `kind` — комната, в которой сейчас Валерка ("" — он на улице):
+## у каждой свой голос. В подвале дом глуше, на чердаке под ветром гудит и скрипит,
+## свеча слышна в трёх комнатах, где горит огонь.
+func house(kind: String, dark := 0.0) -> void:
+	_house_kind = kind
+	var inside := kind != ""
+	var room := VOL_ROOM
+	if kind == "cellar":
+		room -= 4.0                  # земля и полки глушат
+	elif kind == "attic":
+		room -= 2.0
+	# к рассвету дом звучит ровнее: ночью он живой, днём просто старый
+	room += 2.0 * clampf(1.0 - dark, 0.0, 1.0)
+	_house_want["room"] = room if inside else -80.0
+	_house_want["rafters"] = VOL_RAFTERS if kind == "attic" else -80.0
+	_house_want["candle"] = VOL_CANDLE if kind in ["seni", "candle", "nursery"] else -80.0
+
+
+## Отладка (--housedebug): что слышно в доме прямо сейчас, в децибелах.
+func debug_house() -> String:
+	return "house: %-8s room %6.1f  rafters %6.1f  candle %6.1f      (want %5.1f / %5.1f / %5.1f)" % [
+		_house_kind if _house_kind != "" else "outside",
+		_room.volume_db, _rafters.volume_db, _candle.volume_db,
+		float(_house_want["room"]), float(_house_want["rafters"]), float(_house_want["candle"])]
 
 
 ## Called every frame: darkness 0..1 decides the volume of the night voices.
@@ -171,6 +213,12 @@ func mood(dark: float, walking: bool) -> void:
 		_wind.volume_db = lerpf(_wind.volume_db, _wind_wanted, 0.02)
 	if _night and _night.playing:
 		_night.volume_db = lerpf(_night.volume_db, _night_wanted, 0.01)
+	if _room and _room.playing:
+		_room.volume_db = lerpf(_room.volume_db, float(_house_want["room"]), 0.03)
+	if _rafters and _rafters.playing:
+		_rafters.volume_db = lerpf(_rafters.volume_db, float(_house_want["rafters"]), 0.03)
+	if _candle and _candle.playing:
+		_candle.volume_db = lerpf(_candle.volume_db, float(_house_want["candle"]), 0.03)
 	_night_level = night
 
 

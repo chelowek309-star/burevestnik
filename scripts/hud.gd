@@ -30,6 +30,7 @@ const NAME_COLORS := {"valerka": Color("#c99a86"), "igor": Color("#9a92ce"), "ve
 
 var _portraits: Dictionary
 var act: RefCounted = null      # scripts/act1.gd — the diary reads it
+var acts: Array = []            # все главы по порядку: их выводы дневник листает подряд
 var _root := Control.new()
 
 var _hint: Label
@@ -429,6 +430,7 @@ func open_journal(story: RefCounted, day_clock: RefCounted) -> void:
 	book.day_clock = day_clock
 	book.alife = alife
 	book.act = act
+	book.acts = acts
 	book.tab = _journal_tab
 	book.closed.connect(close_journal)
 	_journal = book
@@ -444,6 +446,12 @@ func journal_tab(i: int) -> void:
 func journal_room(id: String) -> void:
 	if _journal:
 		_journal.select_room(id)
+
+
+## Открыть дневник на документе: тетрадь и письмо читаются страницами.
+func journal_doc(id: String) -> void:
+	if _journal:
+		_journal.show_doc(id)
 
 
 func journal_card(meta: String) -> void:

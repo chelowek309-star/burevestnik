@@ -12,8 +12,9 @@ const PAPER := Color("#eee2f2")
 const INK := Color("#120e18")
 const FADED := Color("#665f94")
 const RED := Color("#b6103e")
-const TABS := ["Дневник", "Имена", "Улики", "Выводы", "Распорядок", "Планы", "Рейтинг"]
+const TABS := ["Дневник", "Имена", "Улики", "Выводы", "Распорядок", "Планы", "Рейтинг", "Документы"]
 const Plans := preload("res://scripts/plans.gd")
+const Documents := preload("res://scripts/documents.gd")
 const PlanView := preload("res://scripts/plan_view.gd")
 
 ## Words the parser underlines: stem -> what the card would be about.
@@ -61,11 +62,16 @@ const PLACES := {
 }
 
 var story: RefCounted
+const CHAPTERS := ["Смена", "Дом за рекой"]
+
 var act: RefCounted = null        # scripts/act1.gd: выводы, которые пишет Валерка
+var acts: Array = []              # главы по порядку; пусто — читаем только act
 var day_clock: RefCounted
 var tab := 0
 var alife: RefCounted = null      # scripts/alife.gd, for the rating and the pockets
 var _card: Control = null         # the dossier opened from a word
+var _doc := "notebook"            # какой документ открыт на вкладке
+var _doc_page := 0
 
 var _buttons: Array[Button] = []
 var _body := VBoxContainer.new()
@@ -196,6 +202,8 @@ func show_tab(i: int) -> void:
 			_plans()
 		6:
 			_rating()
+		7:
+			_documents()
 	_scroll.set_deferred("scroll_vertical", 100000 if tab == 0 else 0)
 
 
@@ -321,56 +329,174 @@ func _people() -> void:
 
 
 func _clues() -> void:
-	var total: int = story.CLUES.size()
-	_line("Что здесь происходит? Найдено улик: %d из %d" % [story.clue_count(), total], HAND_FONT, 30, RED)
+	var act := 2 if story.flags.has("act2") else 1
+	var total: int = story.clue_total(act)
+	var all: Dictionary = story.all_clues()
+	_line("Найдено улик: %d из %d" % [story.clue_found(act), total], HAND_FONT, 30, RED)
 	for id: String in story.found:
-		var spot: Dictionary = story.CLUES[id]
-		_line(spot["title"], TITLE_FONT, 20)
-		_line(spot["note"], TEXT_FONT, 19)
-	if story.clue_count() < total:
+		if story.clue_act(id) != act:
+			continue
+		var spot: Dictionary = all[id]
+		_line(String(spot["title"]), TITLE_FONT, 20)
+		_line(String(spot["note"]), TEXT_FONT, 19)
+		if spot.has("doc"):
+			var b := _button("Прочитать: " + String(spot["title"]), func() -> void:
+				show_doc(String(spot["doc"])))
+			b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	if story.clue_found(act) < total:
 		_line("Где ещё поискать", HAND_FONT, 28)
-		for id: String in story.CLUES:
-			if not id in story.found:
-				_line("•  " + str(story.CLUES[id]["hint"]), TEXT_FONT, 18, FADED)
+		for id: String in all:
+			if story.clue_act(id) != act or id in story.found:
+				continue
+			_line("•  " + str(all[id]["hint"]), TEXT_FONT, 18, FADED)
+	var docs: Array = []
+	for id: String in story.found:
+		var spot: Dictionary = all[id]
+		if spot.has("doc") and not docs.has(String(spot["doc"])):
+			docs.append(String(spot["doc"]))
+	if not docs.is_empty():
+		_line("Документы: " + ", ".join(docs.map(func(d: String) -> String:
+			return Documents.title(d))), TEXT_FONT, 18, FADED)
+
+
+## Документы дома: страница целиком, как лист из тетради, а не строкой в дневнике.
+func _documents() -> void:
+	var found_docs: Array = []
+	for id: String in story.found:
+		var spot: Dictionary = story.clue(id)
+		if spot.has("doc") and not found_docs.has(String(spot["doc"])):
+			found_docs.append(String(spot["doc"]))
+	_line("Документы", HAND_FONT, 30, RED)
+	if found_docs.is_empty():
+		_line("В дневнике пока ни одного чужого листа.", TEXT_FONT, 19, FADED)
+		return
+	if not found_docs.has(_doc):
+		_doc = String(found_docs[0])
+		_doc_page = 0
+	var pages: Array = Documents.pages(_doc)
+	_doc_page = clampi(_doc_page, 0, maxi(0, pages.size() - 1))
+	# список документов
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	body_row(row)
+	for id: String in found_docs:
+		var b := Button.new()
+		b.text = Documents.title(id)
+		b.focus_mode = Control.FOCUS_NONE
+		b.add_theme_font_override("font", TEXT_FONT)
+		b.add_theme_font_size_override("font_size", 16)
+		_style(b, id == _doc)
+		b.pressed.connect(func() -> void: show_doc(id))
+		row.add_child(b)
+	_line(Documents.where(_doc), TEXT_FONT, 17, FADED)
+	# сам лист
+	var paper := PanelContainer.new()
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color("#f3ead9")
+	box.set_corner_radius_all(3)
+	box.content_margin_left = 26
+	box.content_margin_right = 26
+	box.content_margin_top = 12
+	box.content_margin_bottom = 12
+	box.border_color = Color("#d8c9ac")
+	box.set_border_width_all(1)
+	paper.add_theme_stylebox_override("panel", box)
+	paper.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	paper.rotation_degrees = -0.5                 # лист лежит криво, как его положили
+	body_row(paper)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 0)
+	paper.add_child(column)
+	for line in (pages[_doc_page] as Array):
+		var l := Label.new()
+		l.text = str(line) if str(line) != "" else " "
+		l.add_theme_font_override("font", HAND_FONT)
+		l.add_theme_font_size_override("font_size", 20 if str(line) != "" else 8)
+		l.add_theme_color_override("font_color", Color("#2a1f16"))
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		column.add_child(l)
+	# страницы
+	var pager := HBoxContainer.new()
+	pager.add_theme_constant_override("separation", 4)
+	body_row(pager)
+	for i in pages.size():
+		var b := Button.new()
+		b.text = "лист %d" % (i + 1)
+		b.focus_mode = Control.FOCUS_NONE
+		b.add_theme_font_override("font", TEXT_FONT)
+		b.add_theme_font_size_override("font_size", 15)
+		_style(b, i == _doc_page)
+		b.pressed.connect(func() -> void:
+			_doc_page = i
+			show_tab(7))
+		pager.add_child(b)
+
+
+## Открыть документ страницей — из подсказки, из дневника или из теста.
+func show_doc(id: String) -> void:
+	if not Documents.has(id):
+		return
+	_doc = id
+	_doc_page = 0
+	show_tab(7)
 
 
 ## Выводы: то, что Валерка понял сам. Пока улик не хватает — карточка серая,
 ## а записать вывод можно только когда всё сошлось.
 func _thoughts() -> void:
 	_line("Выводы", TITLE_FONT, 30, RED)
-	if act == null:
+	var chapters: Array = acts if not acts.is_empty() else ([act] if act != null else [])
+	if chapters.is_empty():
 		_line("Пока не о чем думать.", HAND_FONT, 26, FADED)
 		return
-	var cards: Array = act.all_thoughts(story)
 	var open_cards: int = 0
-	for card: Dictionary in cards:
-		if card["written"]:
+	var written_total: int = 0
+	for i in chapters.size():
+		var a: RefCounted = chapters[i]
+		if a == null:
 			continue
-		open_cards += 1
-		var ready: bool = card["ready"]
-		_line(String(card["title"]), BOLD_FONT, 22, INK if ready else FADED)
-		if ready:
+		if chapters.size() > 1:            # глава — это заголовок, а не вывод
+			if i > 0:
+				_line("", TEXT_FONT, 10)
+			var name := String(CHAPTERS[i]) if i < CHAPTERS.size() else "Дальше"
+			_line(name.to_upper(), TEXT_FONT, 16, FADED)
+		var cards: Array = a.all_thoughts(story)
+		for card: Dictionary in cards:
+			if card["written"]:
+				written_total += 1
+				continue
+			open_cards += 1
+			var ready: bool = card["ready"]
+			_line(String(card["title"]), BOLD_FONT, 22, INK if ready else FADED)
+			if ready:
+				_line(String(card["text"]), HAND_FONT, 26, INK)
+				var chapter: RefCounted = a
+				_button("Записать вывод", func() -> void:
+					var day := 1
+					var time := ""
+					if day_clock != null:
+						day = int(day_clock.day)
+						time = String(day_clock.clock_text())
+					var t: Dictionary = chapter.commit(story, String(card["id"]), day, time)
+					if not t.is_empty():
+						show_tab(tab))
+			else:
+				_line("Нужно ещё: %d из %d" % [int(card["count"]), int(card["total"])], TEXT_FONT, 17, FADED)
+		for card: Dictionary in cards:
+			if not card["written"]:
+				continue
+			_line("• " + String(card["title"]).trim_suffix("?"), BOLD_FONT, 20, RED)
 			_line(String(card["text"]), HAND_FONT, 26, INK)
-			_button("Записать вывод", func() -> void:
-				var day := 1
-				var time := ""
-				if day_clock != null:
-					day = int(day_clock.day)
-					time = String(day_clock.clock_text())
-				var t: Dictionary = act.commit(story, String(card["id"]), day, time)
-				if not t.is_empty():
-					show_tab(tab))
-		else:
-			_line("Нужно ещё: %d из %d" % [int(card["count"]), int(card["total"])], TEXT_FONT, 17, FADED)
-	for card: Dictionary in cards:
-		if not card["written"]:
-			continue
-		_line("• " + String(card["title"]).trim_suffix("?"), BOLD_FONT, 20, RED)
-		_line(String(card["text"]), HAND_FONT, 26, INK)
-	if open_cards == 0 and act.written(story) > 0:
+	if open_cards == 0 and written_total > 0:
 		_line("Всё, что можно было понять, записано.", HAND_FONT, 24, FADED)
 	_line("", TEXT_FONT, 8)
-	_line("На полях: " + String(act.hint(story)), HAND_FONT, 24, FADED)
+	var last: RefCounted = null
+	for a: RefCounted in chapters:
+		if a != null:
+			last = a
+	if last != null:
+		_line("На полях: " + String(last.hint(story)), HAND_FONT, 24, FADED)
 
 
 func _button(text: String, action: Callable) -> Button:

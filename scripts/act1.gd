@@ -1,4 +1,4 @@
-extends RefCounted
+extends "res://scripts/act.gd"
 ## Первый акт: «Смена». Пять выводов в дневнике, пять сцен и два дня, за
 ## которые надо понять, что в лагере происходит. Дневник здесь не украшение:
 ## без записанных выводов ночь у заброшенного дома не наступит.
@@ -97,93 +97,13 @@ const BEATS = [
 	},
 ]
 
-var fired := {}          # id сцены -> день, в который она уже прошла
+## Свои выводы и сцены для общей механики главы (scripts/act.gd).
+func thoughts() -> Array:
+	return THOUGHTS
 
 
-## Выводы, готовые к записи: всё нужное уже в дневнике, но сам вывод не записан.
-func ready(story: RefCounted) -> Array:
-	var out := []
-	for t: Dictionary in THOUGHTS:
-		if story.flags.has(t["id"]):
-			continue
-		var ok := true
-		for cid: String in t["needs"]["clues"]:
-			if not cid in story.found:
-				ok = false
-		for npc: String in t["needs"]["talks"]:
-			if not story.talks.has(npc) or int(story.talks[npc]) <= 0:
-				ok = false
-		for other: String in t["needs"]["thoughts"]:
-			if not story.flags.has(other):
-				ok = false
-		if ok:
-			out.append(t)
-	return out
-
-
-## Все выводы с пометкой, записан ли он — для страницы дневника.
-func all_thoughts(story: RefCounted) -> Array:
-	var out := []
-	for t: Dictionary in THOUGHTS:
-		var have := int(story.flags.get(t["id"], 0)) > 0
-		var count := 0
-		var total := 0
-		for cid: String in t["needs"]["clues"]:
-			total += 1
-			if cid in story.found:
-				count += 1
-		for npc: String in t["needs"]["talks"]:
-			total += 1
-			if story.talks.has(npc) and int(story.talks[npc]) > 0:
-				count += 1
-		for other: String in t["needs"]["thoughts"]:
-			total += 1
-			if story.flags.has(other):
-				count += 1
-		out.append({"id": t["id"], "title": t["title"], "text": t["text"], "note": t["note"],
-				"lines": t["lines"], "written": have, "ready": count == total, "count": count, "total": total})
-	return out
-
-
-func written(story: RefCounted) -> int:
-	var n := 0
-	for t: Dictionary in THOUGHTS:
-		if story.flags.has(t["id"]):
-			n += 1
-	return n
-
-
-## Записывает вывод: с этого дня он живёт в дневнике и в разговорах.
-func commit(story: RefCounted, id: String, day: int, time: String) -> Dictionary:
-	for t: Dictionary in THOUGHTS:
-		if t["id"] != id:
-			continue
-		story.flags[id] = day
-		story.note(day, time, String(t["note"]))
-		return t
-	return {}
-
-
-## Какую сцену пора играть. Пустая строка — никакую.
-func tick(story: RefCounted, day: int, minutes: int, night: bool) -> String:
-	for beat: Dictionary in BEATS:
-		if fired.has(beat["id"]):
-			continue
-		if story.flags.has(String(beat["id"]) + "_done"):   # уже видели в этой сохранёнке
-			continue
-		if day < int(beat["day"]):      # день — это «не раньше», а не «ровно»
-			continue
-		if minutes < int(beat["from"]) or minutes > int(beat["to"]):
-			continue
-		if bool(beat["night"]) != night:
-			continue
-		if story.clue_count() < int(beat["clues"]):
-			continue
-		if written(story) < int(beat["thoughts"]):
-			continue
-		fired[beat["id"]] = day
-		return String(beat["scene"])
-	return ""
+func beats() -> Array:
+	return BEATS
 
 
 ## Куда ещё не ходил и что ещё не записал — одной строкой для дневника.

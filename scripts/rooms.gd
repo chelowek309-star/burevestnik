@@ -10,6 +10,8 @@ extends RefCounted
 
 const CELL := 0.25
 const WALL_H := 82.0
+# высота стен этой комнаты: у чердака она ниже, и он сразу читается как чердак
+var _h := WALL_H
 const BASE := Vector2(520.0, 520.0)      # the tile the first room stands on
 const STRIDE := Vector2(0.0, 36.0)       # every next room is built further down
 const WORLD_JSON := "res://assets/sprites/world/world.json"
@@ -22,6 +24,10 @@ const WORLD_PROPS := ["crate", "barrel", "milkcan", "bench", "washstand", "woodp
 const FLOORS := {"boards": "floorboards_tex", "tiles": "tilefloor_tex"}
 const WALL_TEX := "wallpanel_tex"
 
+## Дом за рекой, вторая глава. Не «здание лагеря», а изба, которая до войны была
+## детским домом: сени, горница со свечой, детская, подвал, чердак.
+const HOUSE := ["seni", "candle", "nursery", "cellar", "attic"]
+
 const TITLES := {
 	"dorm": ["Палата 3-го отряда", "Палата 2-го отряда", "Палата младших",
 			"Палата 1-го отряда", "Палата 4-го отряда"],
@@ -29,6 +35,11 @@ const TITLES := {
 	"club": ["Клуб", "Клуб — зал", "Клуб — за кулисами"],
 	"medpoint": ["Медпункт", "Медпункт — изолятор"],
 	"staffhouse": ["Дом персонала", "Дом персонала — кабинет", "Дом персонала — комната вожатых"],
+	"seni": ["Сени"],
+	"candle": ["Комната со свечой"],
+	"nursery": ["Детская"],
+	"cellar": ["Подвал"],
+	"attic": ["Чердак"],
 	"shed": ["Склад", "Склад — мастерская", "Склад — кладовая"],
 }
 
@@ -146,6 +157,126 @@ const LAYOUTS := {
 		"spots": [
 			["drawer", 1.5, 1.2, "Полка с банками", "pantry"], ["note", 6.41, 5.61, "Верстак", "workbench"],
 			["drawer", 0.98, 5.82, "Шкаф с инструментом", "wardrobe"]
+		],
+	},
+
+	# ---------------------------------------------------------- дом за рекой --
+	# Дом решает не удобством, а тем, что в нём осталось. В сенях — поленница,
+	# лавка и ящик с инструментом вокруг одного пятачка у двери; в горнице всё
+	# стоит вокруг стола с керосинкой; в детской койки в ряд и стол, на котором
+	# складывают бельё; в подвале полки вдоль стены и ящики у выхода; на чердаке
+	# только хлам под крышей и слуховое окно.
+	"seni": {
+		"name": "Сени",
+		"size": Vector2(8, 6),
+		"floor": "boards",
+		"floor_tint": Color(0.84, 0.80, 0.76),
+		"wall_tint": Color(0.84, 0.80, 0.76),
+		"lamp_power": 0.72,
+		"windows": [0],
+		"decor": [],
+		"walls": [["clock", 1, 0.30]],
+		"lamp": [5.0, 2.0],
+		"doors": [["candle", 1, 0.40, "в горницу"], ["cellar", 0, 0.50, "в подвал"],
+				["attic", 1, 0.93, "на чердак"]],
+		"props": [
+			["woodpile", 1.25, 1.30], ["bench2", 4.90, 1.25], ["wash2", 7.25, 1.30],
+			["crate", 6.60, 3.20], ["wardrobe", 0.95, 4.30]
+		],
+		"spots": [
+			["note", 4.90, 1.25, "Лавка у входа", "bench2", "candle_stub"],
+			["drawer", 6.60, 3.20, "Ящик с инструментом", "crate"],
+			["drawer", 0.95, 4.30, "Шкаф в сенях", "wardrobe"]
+		],
+	},
+	"candle": {
+		"name": "Комната со свечой",
+		"size": Vector2(9, 7),
+		"floor": "boards",
+		"floor_tint": Color(0.84, 0.80, 0.76),
+		"wall_tint": Color(0.84, 0.80, 0.76),
+		"lamp_power": 0.78,
+		"windows": [1, 2],
+		"decor": [["rug", 4.5, 3.0]],
+		"walls": [["poster", 0, 0.30]],
+		"lamp": [4.50, 3.00],
+		"doors": [["nursery", 0, 0.72, "в детскую"]],
+		"props": [
+			["bed", 1.55, 1.15], ["shelf", 7.90, 1.35], ["table", 4.50, 3.00],
+			["bench2", 2.40, 4.40], ["wardrobe", 8.20, 4.60]
+		],
+		"spots": [
+			["note", 4.50, 3.00, "Стол с керосинкой", "table", "notebook"],
+			["drawer", 8.20, 4.60, "Шкаф с одеждой", "wardrobe"],
+			["note", 7.90, 1.35, "Полка с посудой", "shelf", "wax"]
+		],
+	},
+	"nursery": {
+		"name": "Детская",
+		"size": Vector2(13, 7),
+		"floor": "boards",
+		"floor_tint": Color(0.86, 0.82, 0.80),
+		"wall_tint": Color(0.86, 0.82, 0.80),
+		"lamp_power": 0.70,
+		"windows": [0, 4],
+		"decor": [["rug", 5.6, 3.1]],
+		"walls": [["poster", 1, 0.34], ["clock", 1, 0.70]],
+		"lamp": [4.00, 5.20],
+		"props": [
+			["bed", 1.60, 1.15], ["bed", 5.40, 1.15], ["bed", 9.20, 1.15],
+			["bed", 12.10, 1.15], ["nightstand", 0.95, 3.70], ["table", 4.00, 5.40],
+			["bench2", 8.20, 4.40], ["shelf", 12.05, 5.60]
+		],
+		"spots": [
+			["note", 4.00, 5.40, "Стол, где складывают бельё", "table", "letter"],
+			["drawer", 0.95, 3.70, "Тумбочка у окна", "nightstand"],
+			["note", 12.05, 5.60, "Полка с игрушками", "shelf"]
+		],
+	},
+	"cellar": {
+		"name": "Подвал",
+		"size": Vector2(9, 7),
+		"floor": "boards",
+		"floor_tint": Color(0.48, 0.43, 0.40),
+		"wall_tint": Color(0.60, 0.56, 0.54),
+		"lamp_power": 0.50,
+		"wall_h": 70.0,
+		"window_drop": 0.62,
+		"windows": [1],
+		"decor": [],
+		"walls": [],
+		"lamp": [4.4, 4.0],
+		"props": [
+			["pantry", 1.40, 1.20], ["pantry", 3.80, 1.20], ["barrel", 7.40, 1.30],
+			["crate", 1.30, 4.60], ["crate", 6.90, 5.20]
+		],
+		"spots": [
+			["drawer", 1.40, 1.20, "Полка с банками", "pantry", "photo"],
+			["note", 7.40, 1.30, "Бочка в углу", "barrel", "boot"],
+			["drawer", 1.30, 4.60, "Ящик под лестницей", "crate", "door_inside"]
+		],
+	},
+	"attic": {
+		"name": "Чердак",
+		"size": Vector2(9, 7),
+		"floor": "boards",
+		"floor_tint": Color(0.72, 0.68, 0.74),
+		"wall_tint": Color(0.74, 0.70, 0.70),
+		"lamp_power": 0.45,
+		"wall_h": 58.0,
+		"window_drop": 0.55,
+		"windows": [1],
+		"decor": [],
+		"walls": [],
+		"lamp": [4.4, 3.6],
+		"props": [
+			["woodpile", 1.50, 5.60], ["barrel", 2.80, 1.30], ["crate", 4.60, 1.20],
+			["crate", 7.40, 1.20], ["bench2", 6.60, 5.00]
+		],
+		"spots": [
+			["drawer", 4.60, 1.20, "Ящики под крышей", "crate", "mirror"],
+			["note", 6.60, 5.00, "Лавка у слухового окна", "bench2"],
+			["note", 1.50, 5.60, "Поленница", "woodpile"]
 		],
 	},
 }
@@ -376,7 +507,9 @@ func spots_of(kind: String, index := 0) -> Array:
 			continue                              # nothing stands there: nothing to search
 		out.append({"kind": String(spot[0]), "at": best["at"], "box": best["box"],
 				"h": drawn_size(String(best["name"])).y, "label": String(spot[3]),
-				"prop": String(best["name"]), "taken": false})
+				"prop": String(best["name"]), "taken": false,
+				# что в этой вещи лежит: id улики из story.gd ("" — ничего)
+				"clue": String(spot[5]) if spot.size() > 5 else ""})
 	return out
 
 
@@ -393,6 +526,7 @@ func room(kind: String, index := 0) -> Dictionary:
 	var slot := rooms.size()
 	var origin: Vector2 = BASE + STRIDE * float(slot)
 	var spec: Dictionary = LAYOUTS.get(kind, LAYOUTS["dorm"])
+	_h = float(spec.get("wall_h", WALL_H))
 	var size: Vector2 = spec["size"]
 	var node := Node2D.new()
 	node.name = "room_" + key
@@ -400,17 +534,17 @@ func room(kind: String, index := 0) -> Dictionary:
 
 	_textures[node] = load(PIECES % FLOORS.get(String(spec.get("floor", "boards")),
 			"floorboards_tex"))
-	_floor(node, origin, size, _textures[node] as Texture2D)
-	_walls(node, origin, size)
+	_floor(node, origin, size, _textures[node] as Texture2D, spec.get("floor_tint", null))
+	_walls(node, origin, size, spec.get("wall_tint", null))
 	_decor(node, origin, spec)
 	for i: int in (spec.get("windows", [0]) as Array):
-		_window(node, origin, size, i)
+		_window(node, origin, size, i, float(spec.get("window_drop", 0.40)))
 	for item: Array in (spec.get("walls", []) as Array):
 		_wall_piece(node, origin, size, int(item[1]), float(item[2]), String(item[0]), 0.55)
 	# the lamp hangs over the group the room is built around, not over its middle
 	var lamp_at: Array = spec.get("lamp", [])
 	_lamp(node, origin + (Vector2(float(lamp_at[0]), float(lamp_at[1]))
-			if lamp_at.size() >= 2 else size * 0.5))
+			if lamp_at.size() >= 2 else size * 0.5), float(spec.get("lamp_power", 1.0)))
 
 	var pieces := placed(kind, index)
 	_shadows(node, origin, pieces)
@@ -424,7 +558,19 @@ func room(kind: String, index := 0) -> Dictionary:
 		var copy := spot.duplicate()
 		copy["at"] = (spot["at"] as Vector2) + origin
 		copy["box"] = Rect2((spot["box"] as Rect2).position + origin, (spot["box"] as Rect2).size)
+		copy["clue"] = String(spot.get("clue", ""))
 		spots.append(copy)
+
+	var doors: Array = []
+	for item: Array in (spec.get("doors", []) as Array):
+		var to := String(item[0])
+		if not LAYOUTS.has(to):
+			continue                              # a door to nowhere is not a door
+		var wall := int(item[1])
+		var share := float(item[2])
+		_doorway(node, origin, size, wall, share)
+		doors.append({"at": _door_at(origin, size, wall, share), "to": to,
+				"label": String(item[3])})
 
 	var exit := Vector2(origin.x + size.x * 0.5, origin.y + size.y - 0.45)
 	var grid := _grid(origin, size, blocks)
@@ -438,7 +584,8 @@ func room(kind: String, index := 0) -> Dictionary:
 
 	var room := {"kind": kind, "index": index, "name": _title(kind, spec, index), "node": node,
 			"grid": grid, "origin": origin, "size": size, "spots": spots, "props": pieces,
-			"spawn": spawn, "exit": exit, "bounds": _bounds(origin, size)}
+			"spawn": spawn, "exit": exit, "bounds": _bounds(origin, size),
+			"doors": doors, "exit_to": String(spec.get("exit_to", ""))}
 	rooms[key] = room
 	return room
 
@@ -450,7 +597,7 @@ func _title(kind: String, spec: Dictionary, index: int) -> String:
 
 # ------------------------------------------------------------------- drawing
 
-func _floor(node: Node2D, origin: Vector2, size: Vector2, tex: Texture2D) -> void:
+func _floor(node: Node2D, origin: Vector2, size: Vector2, tex: Texture2D, tint: Variant = null) -> void:
 	var poly := Polygon2D.new()
 	# a small apron on the open sides, so a piece standing at the door step is
 	# never half hanging over the dark outside the room
@@ -470,6 +617,8 @@ func _floor(node: Node2D, origin: Vector2, size: Vector2, tex: Texture2D) -> voi
 		poly.modulate = Color(0.78, 0.75, 0.86) if tiled else Color(0.86, 0.83, 0.94)
 	else:
 		poly.color = Color("#4a4054")
+	if tint != null:
+		poly.modulate = poly.modulate * (tint as Color)
 	poly.z_index = -100
 	node.add_child(poly)
 
@@ -512,7 +661,7 @@ func _bake(tex: Texture2D, reps: Vector2i, mirror: bool, period: int) -> Texture
 
 
 ## The two back walls, papered with the generated plank texture.
-func _walls(node: Node2D, origin: Vector2, size: Vector2) -> void:
+func _walls(node: Node2D, origin: Vector2, size: Vector2, tint: Variant = null) -> void:
 	var tex: Texture2D = load(PIECES % WALL_TEX)
 	for wall: PackedVector2Array in [_wall(origin, origin + Vector2(size.x, 0)),
 			_wall(origin, origin + Vector2(0, size.y))]:
@@ -529,6 +678,8 @@ func _walls(node: Node2D, origin: Vector2, size: Vector2) -> void:
 					Vector2(0, baked.get_height())])
 			poly.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 			poly.modulate = Color(0.96, 0.93, 1.0)
+			if tint != null:
+				poly.modulate = poly.modulate * (tint as Color)
 		else:
 			poly.color = Color(0.17, 0.14, 0.21)
 		poly.z_index = -60
@@ -556,10 +707,10 @@ func _walls(node: Node2D, origin: Vector2, size: Vector2) -> void:
 
 
 ## A window of its own art, laid onto the plane of the wall it hangs in.
-func _window(node: Node2D, origin: Vector2, size: Vector2, index: int) -> void:
+func _window(node: Node2D, origin: Vector2, size: Vector2, index: int, drop := 0.40) -> void:
 	var share := 0.24 + 0.26 * float(index / 2)
 	var along_x := index % 2 == 0
-	if not _wall_piece(node, origin, size, index, share, "window2", 0.55):
+	if not _wall_piece(node, origin, size, index, share, "window2", 0.55, drop):
 		return
 	var at := origin + (Vector2(size.x * share, 0.0) if along_x
 			else Vector2(0.0, size.y * share))
@@ -578,7 +729,7 @@ func _window(node: Node2D, origin: Vector2, size: Vector2, index: int) -> void:
 ## painted head-on and the holder shears it into the plane of the wall, exactly
 ## like the windows.
 func _wall_piece(node: Node2D, origin: Vector2, size: Vector2, index: int, share: float,
-		name: String, kw: float) -> bool:
+		name: String, kw: float, drop_share := 0.40) -> bool:
 	var tex: Texture2D = load(PIECES % name)
 	if tex == null:
 		return false
@@ -595,16 +746,55 @@ func _wall_piece(node: Node2D, origin: Vector2, size: Vector2, index: int, share
 	var holder := Node2D.new()
 	# the origin has to go into the same transform: assigning it afterwards threw
 	# the piece away from the wall, to the node's own (0, 0)
-	holder.transform = Transform2D(dir, Vector2(0, 1), iso(at) - Vector2(0, WALL_H * 0.40))
 	var sprite := Sprite2D.new()
 	sprite.texture = tex
-	var k := kw * piece_scale(name)
+	# in a low room the piece is smaller too: the same window would poke out of
+	# the wall of the attic
+	var k := kw * piece_scale(name) * minf(1.0, _h / WALL_H)
+	var drop := minf(_h * float(drop_share),
+			maxf(4.0, _h - tex.get_height() * k * 0.5 - 2.0))
+	holder.transform = Transform2D(dir, Vector2(0, 1), iso(at) - Vector2(0, drop))
 	sprite.scale = Vector2(k, k)
 	sprite.flip_h = not along_x
 	sprite.z_index = -57
 	holder.add_child(sprite)
 	node.add_child(holder)
 	return true
+
+
+## Where Valerka stands to walk through an inner door: a step inside the room.
+func _door_at(origin: Vector2, size: Vector2, wall: int, share: float) -> Vector2:
+	var along_x := wall % 2 == 0
+	var length: float = size.x if along_x else size.y
+	var at := origin + (Vector2(length * share, 0.0) if along_x else Vector2(0.0, length * share))
+	return at + (Vector2(0, 1.15) if along_x else Vector2(1.15, 0))
+
+
+## Проём в стене: дверь видно, к ней можно подойти. Рисуется в той же плоскости,
+## что и окна с постерами, — иначе она висела бы в воздухе.
+func _doorway(node: Node2D, origin: Vector2, size: Vector2, wall: int, share: float) -> void:
+	var along_x := wall % 2 == 0
+	var length: float = size.x if along_x else size.y
+	var at := origin + (Vector2(length * share, 0.0) if along_x else Vector2(0.0, length * share))
+	var dir := Vector2(0.894, 0.447) if along_x else Vector2(-0.894, 0.447)
+	var holder := Node2D.new()
+	holder.transform = Transform2D(dir, Vector2(0, 1), iso(at))
+	var half := 20.0
+	var top := -_h * 0.84
+	var dark := Polygon2D.new()
+	dark.polygon = PackedVector2Array([Vector2(-half, 0), Vector2(half, 0),
+			Vector2(half, top), Vector2(-half, top)])
+	dark.color = Color(0.05, 0.04, 0.07, 0.96)
+	dark.z_index = -56
+	holder.add_child(dark)
+	var frame := Line2D.new()
+	frame.points = PackedVector2Array([Vector2(-half, top), Vector2(-half, 0), Vector2(half, 0),
+			Vector2(half, top)])
+	frame.width = 6.0
+	frame.default_color = Color(0.20, 0.16, 0.20)
+	frame.z_index = -55
+	holder.add_child(frame)
+	node.add_child(holder)
 
 
 ## What lies flat on the floor and is walked over: rugs, runners.
@@ -644,7 +834,7 @@ func _shadows(node: Node2D, origin: Vector2, pieces: Array) -> void:
 
 
 ## The lamp: its own art on a cord, and the pool of light it throws.
-func _lamp(node: Node2D, centre: Vector2) -> void:
+func _lamp(node: Node2D, centre: Vector2, power := 1.0) -> void:
 	var tex: Texture2D = load(PIECES % "lamp")
 	var at := iso(centre) + Vector2(0, -150)
 	if tex != null:
@@ -658,7 +848,7 @@ func _lamp(node: Node2D, centre: Vector2) -> void:
 	var glow := Sprite2D.new()
 	glow.texture = _glow_tex
 	glow.scale = Vector2(0.7, 0.7)
-	glow.modulate = Color(1.0, 0.88, 0.62, 0.85)
+	glow.modulate = Color(1.0, 0.88, 0.62, 0.85 * power)
 	glow.material = CanvasItemMaterial.new()
 	(glow.material as CanvasItemMaterial).blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	glow.position = at + Vector2(0, 70)
@@ -668,14 +858,14 @@ func _lamp(node: Node2D, centre: Vector2) -> void:
 	light.texture = _glow_tex
 	light.texture_scale = 3.2
 	light.color = Color(1.0, 0.80, 0.55)
-	light.energy = 0.72
+	light.energy = 0.72 * power
 	light.shadow_enabled = false
 	light.position = iso(centre) + Vector2(0, -20)
 	node.add_child(light)
 	var halo := Sprite2D.new()
 	halo.texture = _glow_tex
 	halo.scale = Vector2(2.2, 2.2)
-	halo.modulate = Color(1.0, 0.84, 0.58, 0.11)
+	halo.modulate = Color(1.0, 0.84, 0.58, 0.11 * power)
 	halo.material = CanvasItemMaterial.new()
 	(halo.material as CanvasItemMaterial).blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	halo.position = light.position
@@ -735,7 +925,7 @@ func _quad(origin: Vector2, size: Vector2) -> PackedVector2Array:
 func _wall(from: Vector2, to: Vector2) -> PackedVector2Array:
 	var a := iso(from)
 	var b := iso(to)
-	return PackedVector2Array([a, b, b - Vector2(0, WALL_H), a - Vector2(0, WALL_H)])
+	return PackedVector2Array([a, b, b - Vector2(0, _h), a - Vector2(0, _h)])
 
 
 func _bounds(origin: Vector2, size: Vector2) -> Rect2:
@@ -743,7 +933,7 @@ func _bounds(origin: Vector2, size: Vector2) -> Rect2:
 	var box := Rect2(points[0], Vector2.ZERO)
 	for p in points:
 		box = box.expand(p)
-	return box.grow_individual(40.0, WALL_H + 60.0, 40.0, 40.0)
+	return box.grow_individual(40.0, _h + 60.0, 40.0, 40.0)
 
 
 func _grid(origin: Vector2, size: Vector2, blocks: Array[Rect2]) -> RefCounted:
