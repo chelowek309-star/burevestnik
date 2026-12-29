@@ -192,10 +192,20 @@ func _step(step: Dictionary, world: Node) -> void:
 		await _tween_alpha(_quote, 1.0, 0.35)
 		var total := _quote.text.length()
 		var hold := float(step.get("hold", 2.8))
+		var sid := String(line[0])
+		if (sid == "" and String(line[1]) == "Голос") or sid == "voice":
+			sid = "golos"                    # у Голоса дома свой низкий голос с эхом; «voice»/«?» в акте 1 — он же, ещё без имени
+		var blip := 0.0
 		var t := 0.0
 		while t < hold:
 			t += get_process_delta_time()
 			_quote.visible_characters = int(minf(total, t * 38.0))
+			blip -= get_process_delta_time()
+			if blip <= 0.0 and world != null:
+				blip = 0.11
+				var snd: Node = world.get("_sound") as Node
+				if snd != null:
+					snd.call("voice", sid if sid != "" else "valerka", total > 45)
 			await get_tree().process_frame
 		await _tween_alpha(_quote, 0.0, 0.3)
 		await _tween_alpha(_quote_name, 0.0, 0.3)

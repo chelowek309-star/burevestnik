@@ -61,6 +61,10 @@ func run(camp: Node) -> void:
 	_check_balance()
 	print("selftest: house sound")
 	_check_house_sound()
+	print("selftest: music")
+	_check_music()
+	print("selftest: voices")
+	_check_voices()
 	print("selftest: endings")
 	_check_endings()
 	print("selftest: quiet and the keeper")
@@ -159,6 +163,12 @@ func _ok_line(line: Array, where: String) -> void:
 		ok(line[i] != null, "%s: field %d is null" % [where, i])
 	ok(String(line[2]).strip_edges() != "", "%s: an empty line" % where)
 	ok(MOODS.has(String(line[3])), "%s: unknown mood '%s'" % [where, line[3]])
+	# голос говорящего: у Смотрительницы свой тембр, у прочих id обязан быть в банке
+	# (пустой id — только Голос/письмо, «voice» — Голос до того, как у него появилось имя)
+	if String(line[1]) == "Смотрительница":
+		ok(String(line[0]) == "smotr", "%s: the Keeper speaks as '%s'" % [where, String(line[0])])
+	elif String(line[0]) != "" and String(line[0]) != "voice":
+		ok(Sound.VOICE_IDS.has(String(line[0])), "%s: speaker '%s' has no voice" % [where, String(line[0])])
 
 
 # ---------------------------------------------------------------- clues ------
@@ -523,6 +533,66 @@ func _check_balance() -> void:
 # ----------------------------------------------------------------- sound -----
 
 ## У дома за рекой свой голос: пустая комната, чердак под ветром, свеча.
+func _check_music() -> void:
+	for name: String in ["music_day", "music_fire", "music_night", "music_house", "music_dawn"]:
+		ok(ResourceLoader.exists("res://assets/sound/%s.wav" % name), "music: %s.wav is missing" % name)
+	var snd: Node = world._sound
+	ok(snd != null, "music: the camp has no sound at all")
+	if snd == null:
+		return
+	var players: Dictionary = snd.get("_music")
+	for zone: String in ["day", "fire", "night", "house", "dawn", "menu"]:
+		var p = players.get(zone)
+		ok(p != null, "music: no %s player" % zone)
+		ok(p != null and p.stream != null, "music: %s is silent" % zone)
+	# без зоны молчит всё
+	snd.music("")
+	var want: Dictionary = snd.get("_music_want")
+	for zone: String in ["day", "fire", "night", "house", "dawn", "menu"]:
+		ok(float(want[zone]) <= -79.0, "music: %s sounds with no zone" % zone)
+	# каждая зона включает только свою тему
+	for zone: String in ["day", "fire", "night", "house", "dawn", "menu"]:
+		snd.music(zone)
+		want = snd.get("_music_want")
+		ok(float(want[zone]) > -79.0, "music: %s never plays" % zone)
+		var ranges := {"day": [-42.0, -34.0], "fire": [-40.0, -31.0], "night": [-38.0, -30.0],
+				"house": [-35.0, -27.0], "dawn": [-36.0, -27.0], "menu": [-39.0, -31.0]}
+		var bounds: Array = ranges[zone]
+		ok(float(want[zone]) >= float(bounds[0]) and float(want[zone]) <= float(bounds[1]),
+				"music: %s level %.1f is out of its range" % [zone, float(want[zone])])
+		var others := 0
+		for other: String in ["day", "fire", "night", "house", "dawn", "menu"]:
+			if other != zone and float(want[other]) > -79.0:
+				others += 1
+		ok(others == 0, "music: %s drags %d other zones along" % [zone, others])
+	# duck под разговором заметно тише той же зоны без него
+	snd.music("night")
+	var plain: float = float((snd.get("_music_want") as Dictionary)["night"])
+	snd.music("night", 0.0, -12.0)
+	var ducked: float = float((snd.get("_music_want") as Dictionary)["night"])
+	ok(ducked < plain - 11.0 and ducked > plain - 13.0,
+		"music: duck does not duck (%.1f -> %.1f)" % [plain, ducked])
+	snd.music("")
+
+
+func _check_voices() -> void:
+	var snd: Node = world._sound
+	ok(snd != null, "voices: the camp has no sound at all")
+	if snd == null:
+		return
+	var voices: Dictionary = snd.get("_voices")
+	var voices_long: Dictionary = snd.get("_voices_long")
+	ok(voices.size() >= 38, "voices: only %d speakers loaded" % voices.size())
+	for id: String in ["valerka", "igor", "veronika", "lyovka", "nastya", "nosatov", "serp",
+			"smotr", "golos", "other"]:
+		ok(voices.has(id) and voices_long.has(id), "voices: %s has no sample" % id)
+	ok(not voices.has("tihiy") and not voices_long.has("tihiy"), "voices: Tihiy found his voice")
+	for id: String in voices:
+		ok(voices_long.has(String(id)), "voices: %s has no long variant" % id)
+	for id: String in ["voice_golos", "voice_smotr", "voice_valerka_long"]:
+		ok(ResourceLoader.exists("res://assets/sound/%s.wav" % id), "voices: %s.wav is missing" % id)
+
+
 func _check_house_sound() -> void:
 	for name: String in ["room", "rafters", "candle", "wind", "rain", "creak", "thunder"]:
 		ok(ResourceLoader.exists("res://assets/sound/%s.wav" % name), "sound: %s.wav is missing" % name)
@@ -845,6 +915,28 @@ func _check_endings() -> void:
 		# последний шаг не оставляет кадр висеть
 		var last: Dictionary = steps[steps.size() - 1]
 		ok(last.has("fade"), "endings: %s never closes" % scene)
+	# --- с 0.1.3 у второго акта свои карточки (не заимствованные из первого)
+	var own := {"leave": "cut/dorm_dawn.jpg", "name": "cut/bed_hand.jpg", "burn": "cut/house_fire.jpg"}
+	for id: String in own:
+		ok(String(Act2.ENDINGS[id]["card"]) == String(own[id]),
+			"endings: %s shows %s, not its own card" % [id, String(Act2.ENDINGS[id]["card"])])
+	var borrowed := ["cut/dawn.jpg", "cut/empty_bed.jpg", "cut/house_night.jpg", "cut/camp_gate.jpg"]
+	for scene_id: String in Act2Scenes.SCENES:
+		for step: Dictionary in Act2Scenes.SCENES[scene_id]:
+			if step.has("card"):
+				ok(not borrowed.has(String(step["card"])),
+					"endings: %s still shows an act-1 card %s" % [scene_id, String(step["card"])])
+	var morning_cards := []
+	for step: Dictionary in Act2Scenes.SCENES["morning"]:
+		if step.has("card"):
+			morning_cards.append(String(step["card"]))
+	ok(morning_cards.has("cut/yard_dawn.jpg"), "endings: morning has no yard_dawn card")
+	var none_cards := []
+	for step: Dictionary in Act2Scenes.SCENES["ep_none"]:
+		if step.has("card"):
+			none_cards.append(String(step["card"]))
+	ok(none_cards == ["cut/boat_dawn.jpg", "cut/camp_dawn.jpg"],
+		"endings: ep_none cards are %s" % str(none_cards))
 	# --- три концовки остаются тремя: четвёртого поступка нет
 	ok(Act2.ENDINGS.size() == 3, "endings: %d endings" % Act2.ENDINGS.size())
 	ok(not Act2.ENDINGS.has("none"), "endings: walking away became a fourth ending")

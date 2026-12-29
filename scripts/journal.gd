@@ -232,6 +232,7 @@ func _diary() -> void:
 	edit.add_theme_font_override("font", HAND_FONT)
 	edit.add_theme_font_size_override("font_size", 24)
 	edit.add_theme_color_override("font_color", INK)
+	edit.add_theme_color_override("font_placeholder_color", FADED)   # иначе подсказку не видно на белом
 	edit.placeholder_text = "Написать своё... Имена и места можно нажимать."
 	var pad := StyleBoxFlat.new()
 	pad.bg_color = Color(1, 1, 1, 0.55)

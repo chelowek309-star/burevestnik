@@ -12,6 +12,14 @@ const BUS_CAMP := "camp"          # wind, fire, water, the loudspeaker, the nigh
 const BUS_VOICES := "voices"      # boots, creaks, the talk of portraits
 const POOL := 10                 # voices for footsteps and creaks
 const STEP_KINDS := ["grass", "dirt", "wood"]
+## Все говорящие (0.1.3). Держится вровень с таблицей голосов в tools/sound.py;
+## Тихого здесь нет намеренно — у него голоса нет.
+const VOICE_IDS := ["valerka", "igor", "veronika", "lyovka", "nastya", "nosatov", "serp",
+	"smotr", "golos", "other", "arkady", "zavhoz",
+	"alla", "ira", "katya", "lena", "lyuba", "nadya", "nina", "olya", "polya", "roza",
+	"valya", "vera", "zina", "toma",
+	"gena", "grishka", "kirill", "kostya", "mishka", "petka", "romka", "senya", "slava",
+	"stepan", "syoma", "tolik", "vitya", "vovka"]
 
 # Levels, in decibels, and all of them quiet: the camp should be heard, not
 # shout. Two passes down from the first take — around eighteen decibels in
@@ -33,9 +41,20 @@ const VOL_RAIN := -22.0
 const VOL_ROOM := -26.0          # гул пустой комнаты и оседающее дерево
 const VOL_RAFTERS := -29.0       # ветер в стропилах чердака
 const VOL_CANDLE := -40.0        # свеча и керосинка
+# Музыка (0.1.3): темы синтезированы в tools/sound.py. Она тише эффектов и
+# голосов и никогда не играет одна на весь лагерь: под разговором и в кат-сцене
+# camp.gd добавляет duck, рампы в mood() дотягивают уровни за пару секунд.
+const VOL_MUSIC_DAY := -39.0     # лагерь днём: арпеджио на грани слуха
+const VOL_MUSIC_FIRE := -36.0    # вечер у костра
+const VOL_MUSIC_NIGHT := -34.0   # ночь, башня, сон
+const VOL_MUSIC_HOUSE := -31.0   # дом за рекой: музыкальная шкатулка
+const VOL_MUSIC_DAWN := -32.0    # рассвет и эпилоги
+const VOL_MUSIC_MENU := -35.0    # титул и меню (та же ночная тема, тише)
+const MUSIC_ZONES := ["day", "fire", "night", "house", "dawn", "menu"]
 
 var _steps := {}                 # kind -> [AudioStreamWAV]
 var _voices := {}                # figure id -> AudioStreamWAV
+var _voices_long := {}           # figure id -> длинный вариант для длинных реплик
 var _wind: AudioStreamPlayer
 var _rain: AudioStreamPlayer
 var _thunder: AudioStreamPlayer
@@ -45,6 +64,9 @@ var _rafters: AudioStreamPlayer
 var _candle: AudioStreamPlayer
 var _house_want := {"room": -80.0, "rafters": -80.0, "candle": -80.0}
 var _house_kind := ""            # в какой комнате он сейчас (для --housedebug)
+var _music := {}                 # zone -> AudioStreamPlayer (тема зоны)
+var _music_want := {}            # zone -> целевой уровень, dB
+var _music_kind := ""            # активная зона (для --musicdebug)
 var _fire: Array[AudioStreamPlayer2D] = []
 var _water: Array[AudioStreamPlayer2D] = []
 var _horn: Array[AudioStreamPlayer2D] = []
@@ -67,10 +89,13 @@ func _ready() -> void:
 			var path := "%sstep_%s_%d.wav" % [DIR, kind, i]
 			if ResourceLoader.exists(path):
 				_steps[kind].append(load(path) as AudioStreamWAV)
-	for id: String in ["valerka", "igor", "veronika", "lyovka", "nastya", "nosatov", "serp", "other"]:
+	for id: String in VOICE_IDS:
 		var path := "%svoice_%s.wav" % [DIR, id]
 		if ResourceLoader.exists(path):
 			_voices[id] = load(path) as AudioStreamWAV
+		var path_long := "%svoice_%s_long.wav" % [DIR, id]
+		if ResourceLoader.exists(path_long):
+			_voices_long[id] = load(path_long) as AudioStreamWAV
 	_wind = _looper("wind", VOL_WIND)
 	_rain = _looper("rain", -80.0)
 	_thunder = _looper("thunder", VOL_RAIN)
@@ -79,6 +104,9 @@ func _ready() -> void:
 	_room = _looper("room", -80.0)
 	_rafters = _looper("rafters", -80.0)
 	_candle = _looper("candle", -80.0)
+	for zone: String in MUSIC_ZONES:
+		_music[zone] = _looper("music_night" if zone == "menu" else "music_" + zone, -80.0)
+		_music_want[zone] = -80.0
 	for i in POOL:
 		var p := AudioStreamPlayer2D.new()
 		p.bus = BUS_VOICES
@@ -168,13 +196,16 @@ func begin(fires: Array, river: Array, horns: Array) -> void:
 	_room.play()
 	_rafters.play()
 	_candle.play()
+	for zone: String in MUSIC_ZONES:
+		(_music[zone] as AudioStreamPlayer).play()
 	_rain.play()
 	_thunder.play()
 	_thunder.stop()
 	if OS.is_debug_build():
 		print("sound: steps ", _steps.size(), " kinds, voices ", _voices.size(),
 				", fires ", _fire.size(), ", water ", _water.size(), ", horns ", _horn.size(),
-				", wind ", _wind.stream != null, " night ", _night.stream != null)
+				", wind ", _wind.stream != null, " night ", _night.stream != null,
+				", music ", _music.size(), " zones")
 	_night.volume_db = VOL_NIGHT
 
 
@@ -204,6 +235,38 @@ func debug_house() -> String:
 		float(_house_want["room"]), float(_house_want["rafters"]), float(_house_want["candle"])]
 
 
+## Музыка по зонам (0.1.3). `kind` — где сейчас Валерка: лагерь днём/вечером/ночью,
+## дом за рекой, рассвет и эпилоги, титул. `duck` — сколько снять под разговором
+## и кат-сценой, `soft` — тише внутри помещений и во дворе чужого дома.
+func music(kind: String, dark := 0.0, duck := 0.0, soft := 0.0) -> void:
+	_music_kind = kind
+	for zone: String in MUSIC_ZONES:
+		_music_want[zone] = -80.0
+	match kind:
+		"day":
+			_music_want["day"] = VOL_MUSIC_DAY + duck + soft
+		"fire":
+			_music_want["fire"] = VOL_MUSIC_FIRE + duck + soft
+		"night":
+			_music_want["night"] = VOL_MUSIC_NIGHT + duck + soft
+		"house":
+			# к рассвету шкатулка звучит ровнее, как и сам дом
+			_music_want["house"] = VOL_MUSIC_HOUSE + 2.0 * clampf(1.0 - dark, 0.0, 1.0) + duck + soft
+		"dawn":
+			_music_want["dawn"] = VOL_MUSIC_DAWN + duck + soft
+		"menu":
+			_music_want["menu"] = VOL_MUSIC_MENU + duck + soft
+
+
+## Отладка (--musicdebug): какая тема играет и с какими уровнями.
+func debug_music() -> String:
+	var line := "music: %-8s" % [_music_kind if _music_kind != "" else "silent"]
+	for zone: String in MUSIC_ZONES:
+		var p: AudioStreamPlayer = _music[zone]
+		line += " %s %6.1f/%5.1f" % [zone, p.volume_db, float(_music_want[zone])]
+	return line
+
+
 ## Called every frame: darkness 0..1 decides the volume of the night voices.
 func mood(dark: float, walking: bool) -> void:
 	var night := clampf((dark - 0.25) / 0.55, 0.0, 1.0)
@@ -219,6 +282,10 @@ func mood(dark: float, walking: bool) -> void:
 		_rafters.volume_db = lerpf(_rafters.volume_db, float(_house_want["rafters"]), 0.03)
 	if _candle and _candle.playing:
 		_candle.volume_db = lerpf(_candle.volume_db, float(_house_want["candle"]), 0.03)
+	for zone: String in MUSIC_ZONES:
+		var mp: AudioStreamPlayer = _music.get(zone)
+		if mp != null and mp.playing:
+			mp.volume_db = lerpf(mp.volume_db, float(_music_want[zone]), 0.02)
 	_night_level = night
 
 
@@ -275,9 +342,13 @@ func creak(at: Vector2) -> void:
 	p.play()
 
 
-## The small syllable a portrait makes while it talks.
-func voice(id: String) -> void:
-	var stream: AudioStreamWAV = _voices.get(id, _voices.get("other", null))
+## The small syllable a portrait makes while it talks. Длинная реплика играет
+## длинным сэмплом: ритм слогов держится, а не рвётся на полуслове.
+func voice(id: String, long_line := false) -> void:
+	if id == "tihiy":
+		return                       # Тихий не говорит — у него нет голоса
+	var bank: Dictionary = _voices_long if long_line else _voices
+	var stream: AudioStreamWAV = bank.get(id, bank.get("other", null))
 	if stream == null:
 		return
 	var p := _pool[_next]

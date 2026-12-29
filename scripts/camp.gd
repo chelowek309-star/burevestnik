@@ -254,7 +254,9 @@ var _npcs: Array[Dictionary] = []
 var _quiet: Node2D = null        # Тихий: живёт только в доме за рекой
 var _dev_quiet := false          # dev: печатать, что он делает (--quietdebug)
 var _dev_house := false          # dev: печатать, что слышно в доме (--housedebug)
+var _dev_music := false          # dev: печатать музыку по зонам (--musicdebug)
 var _house_tick := 1.0
+var _music_tick := 1.0
 var _quiet_log := 0.0
 var _shadow_soft: Texture2D      # мягкая тень под фигурой
 var _partner := {}
@@ -352,6 +354,7 @@ func _ready() -> void:
 	grid = Grid.new(layout["walk"])
 	_dev_quiet = OS.get_cmdline_user_args().has("--quietdebug")
 	_dev_house = OS.get_cmdline_user_args().has("--housedebug")
+	_dev_music = OS.get_cmdline_user_args().has("--musicdebug")
 	if OS.get_cmdline_user_args().has("--walkdebug"):   # dev: paint the hitboxes over the camp
 		_walk_debug = preload("res://scripts/walk_debug.gd").new()
 		_walk_debug.grid = grid
@@ -1794,6 +1797,48 @@ func _mark(name: String) -> void:
 		_prof_t0 = now
 
 
+## Музыка (0.1.3): зона по месту и часу. Эпилоги и утро — своя тема рассвета;
+## титул — ночная вполголоса; дом за рекой — шкатулка и во дворе, но тише.
+func _music_kind() -> String:
+	if _hud.title_open():
+		return "menu"
+	if _cut.active and _beat in ["morning", "ep_leave", "ep_name", "ep_burn", "ep_none"]:
+		return "dawn"
+	if _inside != "":
+		if _in_act2():
+			return "house"
+		return "fire" if _day.minutes >= 18.0 * 60.0 else "day"
+	if _in_act2():
+		return "house"
+	var m: float = _day.minutes
+	if m >= 6.5 * 60.0 and m < 18.0 * 60.0:
+		return "day"
+	if m < 22.6 * 60.0:
+		return "fire"
+	return "night"
+
+
+## Под диалогом, кат-сценой и в меню музыка приседает, а не обрывается.
+func _music_duck() -> float:
+	var d := 0.0
+	if _hud.in_dialogue():
+		d -= 7.0
+	if _cut.active:
+		d -= 4.0 if _music_kind() == "dawn" else 8.0
+	if _menu_open():
+		d -= 12.0
+	return maxf(d, -18.0)
+
+
+## Внутри лагерных помещений и во дворе чужого дома тема звучит тише.
+func _music_soft() -> float:
+	if _inside != "":
+		return -4.0 if not _in_act2() else 0.0
+	if _in_act2():
+		return -6.0
+	return 0.0
+
+
 func _process(delta: float) -> void:
 	if _perf_left > 0.0:
 		_perf_left -= delta
@@ -1906,12 +1951,18 @@ func _process(delta: float) -> void:
 					3.0 if _player.running_now else -3.0, 1.08 if _player.running_now else 1.0)
 		_last_step = step
 	_sound.house(_inside, _day.darkness())
+	_sound.music(_music_kind(), _day.darkness(), _music_duck(), _music_soft())
 	_sound.mood(_day.darkness(), _player.is_walking())
 	if _dev_house:
 		_house_tick -= delta
 		if _house_tick <= 0.0:
 			_house_tick = 1.0
 			print("%s  camp inside='%s'" % [_sound.debug_house(), _inside])
+	if _dev_music:
+		_music_tick -= delta
+		if _music_tick <= 0.0:
+			_music_tick = 1.0
+			print("%s  camp inside='%s' minutes=%.0f" % [_sound.debug_music(), _inside, _day.minutes])
 	if _walk_debug:
 		_walk_debug.focus = _player.position
 	_prof_t0 = Time.get_ticks_usec() if _prof else 0
@@ -3504,11 +3555,6 @@ func _scripted_shot(args: PackedStringArray) -> void:
 	var place := func(text: String) -> Vector2:
 		var parts := text.split(",")
 		return untile(Vector2(parts[0].to_float(), parts[1].to_float()))
-	if value.call("--time"):
-		var clock: PackedStringArray = String(value.call("--time")).split(":")
-		_day.minutes = clock[0].to_float() * 60.0 + clock[1].to_float()
-		_reset_npcs()
-		_grace = 0.0
 	if args.has("--act2"):                     # dev: straight into the night across the river
 		_story.flags["act1_done"] = true
 		_story.flags["act2"] = 2
@@ -3543,6 +3589,11 @@ func _scripted_shot(args: PackedStringArray) -> void:
 		_day.day = 3
 		_day.minutes = float(7 * 60 + 20)
 		_place_endings()
+	if value.call("--time"):                    # после пресетов: --yard/--coldone иначе затирают час
+		var clock: PackedStringArray = String(value.call("--time")).split(":")
+		_day.minutes = clock[0].to_float() * 60.0 + clock[1].to_float()
+		_reset_npcs()
+		_grace = 0.0
 	if args.has("--seen"):
 		for area: Dictionary in layout["areas"]:
 			_visited[area["name"]] = true
@@ -3598,6 +3649,7 @@ func _scripted_shot(args: PackedStringArray) -> void:
 		var spec := String(value.call("--inside")).split(":")
 		var kind := String(spec[0])
 		var room: Dictionary = _rooms.room(kind, int(spec[1]) if spec.size() > 1 else 0)
+		_door_back = _house_door if _house_door != Vector2.ZERO else _player.tile   # dev-вход: сейв из комнаты помнит порог
 		_room_layer.add_child(room["node"])
 		_inside = kind
 		_room = room

@@ -371,7 +371,10 @@ func _animate_dialogue(delta: float) -> void:
 		_voice_in -= delta
 		if _voice_in <= 0.0 and sound != null:
 			_voice_in = randf_range(0.07, 0.12)
-			sound.voice(_speaker)
+			var vid := _speaker
+			if vid == "" and _name_label.text == "Голос":
+				vid = "golos"      # как в кат-сценах: у Голоса свой низкий голос с эхом
+			sound.voice(vid, total > 45)
 		_talk_clock += delta
 		_layers["talk"].visible = fmod(_talk_clock, 0.22) < 0.11 and _layers["talk"].texture != null
 	else:

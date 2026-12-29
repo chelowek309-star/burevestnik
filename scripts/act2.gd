@@ -81,7 +81,7 @@ const ROOM_SCENES := {"seni": "room_seni", "candle": "room_candle", "nursery": "
 const ENDINGS := {
 	"leave": {
 		"title": "Не позвал",
-		"card": "cut/dawn.jpg",
+		"card": "cut/dorm_dawn.jpg",
 		"needs": {},
 		"note": "Я ушёл и не обернулся. Лёвка остался тихим. Смена кончилась сама.",
 		"lines": [["valerka", "Валерка", "Не зову. Пусть он ждёт сколько хочет — я не открою.", "worry"],
@@ -89,7 +89,7 @@ const ENDINGS := {
 	},
 	"name": {
 		"title": "Назвал по имени",
-		"card": "cut/empty_bed.jpg",
+		"card": "cut/bed_hand.jpg",
 		"needs": {"clues": ["notebook"], "thoughts": ["think_price"]},
 		"note": "Я назвал его по имени. Оно вернулось — почти всё.",
 		"lines": [["valerka", "Валерка", "Лёвка. Лёвка, иди сюда.", "worry"],
@@ -97,7 +97,7 @@ const ENDINGS := {
 	},
 	"burn": {
 		"title": "Сжёг",
-		"card": "cut/house_night.jpg",
+		"card": "cut/house_fire.jpg",
 		"needs": {"clues": ["canister"], "thoughts": ["think_who", "think_door"]},
 		"note": "Я облил дом керосином и поджёг. Свет погас везде — и в башне тоже.",
 		"lines": [["valerka", "Валерка", "Если его нельзя выгнать — пусть не будет и дома.", "worry"],
